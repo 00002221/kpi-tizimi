@@ -90,11 +90,16 @@ export default function Payroll() {
                   <span className="muted small">{t('pay.total')}</span>
                   <b>{fmtMoney(r.salary, cur)}</b>
                 </div>
+                {ded > 0 && (
+                  <div className="m-card-money m-card-ded">
+                    <span className="muted small">{t('pay.deductions')}</span>
+                    <span className="text-danger">−{fmtMoney(ded, cur)}</span>
+                  </div>
+                )}
                 <div className="m-card-facts">
                   <span>{t('kpi.attendance')} <b>{r.attendance_score == null ? '—' : fmtNum(r.attendance_score, 1)}</b></span>
                   <span>{t('kpi.tasks')} <b>{r.task_score == null ? '—' : fmtNum(r.task_score, 1)}</b></span>
                   <span>{t('kpi.rating')} <b>{r.rating ?? '—'}</b></span>
-                  {ded > 0 && <span className="text-danger">−{fmtMoney(ded, cur)}</span>}
                 </div>
               </button>
             )
