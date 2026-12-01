@@ -677,3 +677,6 @@ button.m-card:active { background: var(--lapis-50); }
 .fine-table td { text-align: right; padding: 8px 4px; border-top: 1px solid var(--line); }
 .fine-table th:first-child, .fine-table td:first-child { text-align: left; padding-left: 0; }
 .fine-table td.minus { color: var(--pom-ink); }
+.late-strip { margin-top: 8px; padding: 7px 10px; border-radius: 10px; background: var(--saffron-50); color: var(--saffron-ink); font-size: 13.5px; font-weight: 600; }
+.late-chip { display: inline-block; margin-top: 4px; padding: 1px 8px; font-size: 12.5px; border-radius: 99px; background: var(--saffron-50); color: var(--saffron-ink); font-weight: 600; white-space: nowrap; }
+.text-late { color: var(--saffron-ink); }
