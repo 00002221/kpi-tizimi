@@ -5,8 +5,14 @@ import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Button, Empty, Modal, PageHeader, Spinner } from '../../components/ui.jsx'
 import KpiBreakdown from '../../components/KpiBreakdown.jsx'
 import { exportXlsx } from '../../lib/excel.js'
-import { errorText, fmtMoney, fmtNum, todayIn } from '../../lib/utils.js'
+import { errorText, fmtMinutes, fmtMoney, fmtNum, todayIn } from '../../lib/utils.js'
 import { MonthPicker } from '../../components/DatePickers.jsx'
+
+// Vaqtida kelish ulushi: kelgan kunlarning nechtasida vaqtida kelgan (pulga ta'sir qilmaydi, faqat ko'rsatish)
+const onTimePct = (r) => {
+  const came = (r.on_time_days || 0) + (r.late_days || 0)
+  return came ? (100 * (r.on_time_days || 0)) / came : null
+}
 
 function kpiClass(k) {
   if (k == null) return ''
@@ -96,8 +102,12 @@ export default function Payroll() {
                     <span className="text-danger">−{fmtMoney(ded, cur)}</span>
                   </div>
                 )}
+                {r.late_days > 0 && (
+                  <div className="late-strip">{t('pay.late_strip', { n: r.late_days, m: fmtMinutes(r.late_minutes, t) })}</div>
+                )}
                 <div className="m-card-facts">
                   <span>{t('kpi.attendance')} <b>{r.attendance_score == null ? '—' : fmtNum(r.attendance_score, 1)}</b></span>
+                  {onTimePct(r) != null && <span>{t('pay.on_time')} <b className={r.late_days ? 'text-late' : ''}>{fmtNum(onTimePct(r), 0)}%</b></span>}
                   <span>{t('kpi.tasks')} <b>{r.task_score == null ? '—' : fmtNum(r.task_score, 1)}</b></span>
                   <span>{t('kpi.rating')} <b>{r.rating ?? '—'}</b></span>
                 </div>
@@ -131,8 +141,11 @@ export default function Payroll() {
                   <tr key={r.member_id}>
                     <td><div className="cell-name">{r.full_name}</div><div className="muted small">{r.position || ''}</div></td>
                     <td className="num"><span className={`kpi-pill ${kpiClass(r.kpi)}`}>{r.kpi == null ? '—' : fmtNum(r.kpi, 1)}</span></td>
-                    <td className="num">{r.attendance_score == null ? '—' : fmtNum(r.attendance_score, 1)}</td>
-                    <td className="num">{r.task_score == null ? '—' : fmtNum(r.task_score, 1)}</td>
+                    <td className="num">
+                      {r.attendance_score == null ? '—' : fmtNum(r.attendance_score, 1)}
+                      {r.late_days > 0 && <div><span className="late-chip" title={fmtMinutes(r.late_minutes, t)}>{t('pay.late_short', { n: r.late_days })}</span></div>}
+                    </td>
+                                        <td className="num">{r.task_score == null ? '—' : fmtNum(r.task_score, 1)}</td>
                     <td className="num">{r.rating ?? '—'}</td>
                     <td className="num">{fmtMoney(r.base_salary, cur)}</td>
                     <td className="num text-danger">{ded ? `−${fmtMoney(ded, cur)}` : '—'}</td>
