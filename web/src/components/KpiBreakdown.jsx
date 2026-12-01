@@ -19,6 +19,9 @@ function Meter({ label, value, weight }) {
 export default function KpiBreakdown({ row, company, showSalary = true }) {
   const { t } = useI18n()
   const cur = company?.currency || 'UZS'
+  const rate = (fromSalary, fixed) => Math.round(Number(fromSalary ? row.minute_price : fixed) || 0)
+  const lateRate = rate(company.late_fine_from_salary, company.late_fine_per_minute)
+  const earlyRate = rate(company.early_fine_from_salary, company.early_fine_per_minute)
   return (
     <div className="kpi-breakdown">
       <div className="kpi-hero">
@@ -37,6 +40,9 @@ export default function KpiBreakdown({ row, company, showSalary = true }) {
         <div><dt>{t('rep.absent')}</dt><dd>{row.absent_days}</dd></div>
         <div><dt>{t('rep.excused')}</dt><dd>{row.excused_days}</dd></div>
         <div><dt>{t('rep.late_min')}</dt><dd>{fmtMinutes(row.late_minutes, t)}</dd></div>
+        {company.late_fine_after_grace && row.fined_late_minutes !== row.late_minutes && (
+          <div><dt>{t('rep.fined_min')}</dt><dd>{fmtMinutes(row.fined_late_minutes, t)}</dd></div>
+        )}
         <div><dt>{t('rep.early_min')}</dt><dd>{fmtMinutes(row.early_minutes, t)}</dd></div>
         <div><dt>{t('rep.tasks')}</dt><dd>{row.tasks_done_on_time + row.tasks_done_late} / {row.tasks_total}</dd></div>
         <div><dt>{t('rep.rating')}</dt><dd>{row.rating ?? '—'}{row.rating ? ' / 10' : ''}</dd></div>
@@ -49,8 +55,18 @@ export default function KpiBreakdown({ row, company, showSalary = true }) {
             <tr><td>{t('pay.fixed_part')}</td><td>{fmtMoney(row.fixed_part, cur)}</td></tr>
             <tr><td>{t('pay.kpi_part')}</td><td>{fmtMoney(row.kpi_part, cur)}</td></tr>
             {Number(row.absence_deduction) > 0 && <tr className="minus"><td>{t('pay.absence')}</td><td>−{fmtMoney(row.absence_deduction, cur)}</td></tr>}
-            {Number(row.late_fine) > 0 && <tr className="minus"><td>{t('pay.late_fine')}</td><td>−{fmtMoney(row.late_fine, cur)}</td></tr>}
-            {Number(row.early_fine) > 0 && <tr className="minus"><td>{t('pay.early_fine')}</td><td>−{fmtMoney(row.early_fine, cur)}</td></tr>}
+            {Number(row.late_fine) > 0 && (
+              <tr className="minus">
+                <td>{t('pay.late_fine')}{lateRate > 0 && row.fined_late_minutes > 0 && <small className="muted"> ({t('pay.min_x', { n: row.fined_late_minutes, p: fmtMoney(lateRate, cur) })})</small>}</td>
+                <td>−{fmtMoney(row.late_fine, cur)}</td>
+              </tr>
+            )}
+            {Number(row.early_fine) > 0 && (
+              <tr className="minus">
+                <td>{t('pay.early_fine')}{earlyRate > 0 && <small className="muted"> ({t('pay.min_x', { n: row.early_minutes, p: fmtMoney(earlyRate, cur) })})</small>}</td>
+                <td>−{fmtMoney(row.early_fine, cur)}</td>
+              </tr>
+            )}
             <tr className="total"><td>{t('pay.total')}</td><td>{fmtMoney(row.salary, cur)}</td></tr>
           </tbody>
         </table>
