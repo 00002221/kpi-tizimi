@@ -38,6 +38,9 @@ create table if not exists public.companies (
   late_fine_per_case    numeric not null default 0 check (late_fine_per_case >= 0),
   late_fine_per_minute  numeric not null default 0 check (late_fine_per_minute >= 0),
   early_fine_per_minute numeric not null default 0 check (early_fine_per_minute >= 0),
+  late_fine_from_salary  boolean not null default false, -- daqiqa narxi = oylik ÷ (oydagi ish kunlari × kunlik ish daqiqalari)
+  early_fine_from_salary boolean not null default false,
+  late_fine_after_grace  boolean not null default false, -- uzrli daqiqalar jarimadan ayiriladi (20 daq kechiksa, uzr 15 → 5 daq)
   deduct_absent_days    boolean not null default true,
   -- KPI va oylik
   kpi_salary_share      int not null default 30 check (kpi_salary_share between 0 and 100),
@@ -209,6 +212,11 @@ create table if not exists public.platform_settings (
 
 alter table public.company_telegram  add column if not exists send_photos   boolean not null default true;
 alter table public.platform_settings add column if not exists functions_url text;  -- https://<ref>.supabase.co/functions/v1
+
+-- v7: daqiqa jarimasi xodim oyligidan, uzrli daqiqalar jarimadan ayirilishi
+alter table public.companies add column if not exists late_fine_from_salary  boolean not null default false;
+alter table public.companies add column if not exists early_fine_from_salary boolean not null default false;
+alter table public.companies add column if not exists late_fine_after_grace  boolean not null default false;
 
 -- Rasmli xabarlar navbati: server funksiyasi (tg-photo) rasmni yopiq ombordan olib, Telegram'ga yuboradi.
 -- token — faqat baza va funksiya biladi; xabar bir marta yuboriladi (sent_at).
@@ -1052,6 +1060,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Oylik KPI va oylik maosh hisoboti
+drop function if exists public.month_report(date);
 create or replace function public.month_report(p_month date)
 returns table (
   member_id uuid, full_name text, "position" text, base_salary numeric,
@@ -1060,7 +1069,7 @@ returns table (
   tasks_total int, tasks_done_on_time int, tasks_done_late int,
   rating int, attendance_score numeric, task_score numeric, rating_score numeric, kpi numeric,
   fixed_part numeric, kpi_part numeric, absence_deduction numeric, late_fine numeric, early_fine numeric,
-  salary numeric
+  salary numeric, fined_late_minutes int, minute_price numeric
 )
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
@@ -1077,7 +1086,12 @@ begin
   return query
   with g as (select * from attendance_grid(v_start, v_end)),
   mem as (
-    select mm.id, mm.full_name, mm.position, mm.base_salary, s.work_days
+    select mm.id, mm.full_name, mm.position, mm.base_salary, s.work_days, s.grace_minutes,
+           -- kunlik ish daqiqalari (tushlik ayirilgan; tungi smena ham hisobga olinadi)
+           greatest(0, extract(epoch from (s.work_end - s.work_start))::numeric / 60
+                       + case when s.work_end <= s.work_start then 1440 else 0 end
+                       - case when s.break_start is not null and s.break_end > s.break_start
+                              then extract(epoch from (s.break_end - s.break_start))::numeric / 60 else 0 end) as day_min
       from members mm join member_schedule s on s.member_id = mm.id
      where mm.id in (select distinct g.member_id from g)
   ),
@@ -1097,9 +1111,11 @@ begin
            count(*) filter (where g.expected and g.status = 'absent')::int as absent,
            count(*) filter (where g.expected and g.status = 'excused')::int as excused,
            coalesce(sum(g.late_minutes) filter (where g.status = 'late'), 0)::int as late_min,
+           coalesce(sum(greatest(0, g.late_minutes - case when c.late_fine_after_grace then mem.grace_minutes else 0 end))
+                    filter (where g.status = 'late'), 0)::int as late_fine_min,
            coalesce(sum(g.early_leave_minutes) filter (where g.status in ('present','late')), 0)::int as early_min,
            coalesce(sum(g.worked_minutes), 0)::int as worked
-      from g group by g.member_id
+      from g join mem on mem.id = g.member_id group by g.member_id
   ),
   tk as (
     select t.assignee_id as member_id,
@@ -1143,6 +1159,7 @@ begin
            end as v_kpi,
            sc.base_salary * (100 - c.kpi_salary_share) / 100.0 as fixed_base,
            sc.base_salary * c.kpi_salary_share / 100.0 as kpi_base,
+           case when sc.full_days > 0 and sc.day_min > 0 then sc.base_salary / (sc.full_days * sc.day_min) else 0 end as min_price,
            case when sc.full_days > 0 then least(1.0, sc.planned::numeric / sc.full_days) else 0 end as prorate
       from sc
   ),
@@ -1152,8 +1169,9 @@ begin
            round(k.kpi_base * k.prorate * coalesce(k.v_kpi, 0) / 100.0) as m_kpi,
            case when c.deduct_absent_days and k.full_days > 0
                 then round(k.fixed_base * k.absent / k.full_days) else 0 end as m_abs,
-           round(k.late * c.late_fine_per_case + k.late_min * c.late_fine_per_minute) as m_late,
-           round(k.early_min * c.early_fine_per_minute) as m_early
+           round(k.late * c.late_fine_per_case
+                 + k.late_fine_min * case when c.late_fine_from_salary then k.min_price else c.late_fine_per_minute end) as m_late,
+           round(k.early_min * case when c.early_fine_from_salary then k.min_price else c.early_fine_per_minute end) as m_early
       from k
   )
   select money.id, money.full_name, money.position, money.base_salary,
@@ -1162,7 +1180,8 @@ begin
          coalesce(money.t_total, 0), coalesce(money.t_on_time, 0), coalesce(money.t_late, 0),
          money.r_score, money.s_att, money.s_task, money.s_rate, money.v_kpi,
          money.m_fixed, money.m_kpi, money.m_abs, money.m_late, money.m_early,
-         greatest(0, money.m_fixed + money.m_kpi - money.m_abs - money.m_late - money.m_early)
+         greatest(0, money.m_fixed + money.m_kpi - money.m_abs - money.m_late - money.m_early),
+         money.late_fine_min, round(money.min_price, 2)
     from money
    order by money.full_name;
 end $$;
