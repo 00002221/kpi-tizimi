@@ -3,12 +3,12 @@ import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n, LANGS } from '../../i18n/index.jsx'
 import { Alert, Button, Field, PageHeader, Spinner, Toggle, useToast, useConfirm } from '../../components/ui.jsx'
-import { errorText, fmtDate, fmtMoney, fmtNum, getPosition, hhmm } from '../../lib/utils.js'
+import { errorText, fmtDate, getPosition, hhmm } from '../../lib/utils.js'
 import TimeInput from '../../components/TimeInput.jsx'
 import DayTimeline from '../../components/DayTimeline.jsx'
 import LocationFinder from '../../components/LocationFinder.jsx'
 import { validLatLng } from '../../lib/geo.js'
-import MoneyInput from '../../components/MoneyInput.jsx'
+import PayRules, { payRulesError, payRulesFromDb, payRulesToDb, weightSum } from '../../components/PayRules.jsx'
 
 const MapPicker = lazy(() => import('../../components/MapPicker.jsx'))
 
@@ -27,70 +27,6 @@ export function WeekdayPicker({ value = [], onChange }) {
   )
 }
 
-const toMin = (hm) => { const [h, m] = String(hm || '0:0').split(':').map(Number); return h * 60 + (m || 0) }
-const fmtHm = (min) => { const x = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` }
-
-// Kunlik ish daqiqalari (tushlik ayiriladi), joriy oydagi ish kunlari (bayramlarsiz)
-function scheduleMinutes(f) {
-  let day = toMin(f.work_end) - toMin(f.work_start)
-  if (day <= 0) day += 1440
-  if (f.break_start && f.break_end && toMin(f.break_end) > toMin(f.break_start)) day -= toMin(f.break_end) - toMin(f.break_start)
-  const now = new Date(), y = now.getFullYear(), mo = now.getMonth()
-  const last = new Date(y, mo + 1, 0).getDate()
-  let days = 0
-  for (let d = 1; d <= last; d++) { const w = new Date(y, mo, d).getDay() || 7; if ((f.work_days || []).includes(w)) days++ }
-  return { day: Math.max(0, day), days }
-}
-
-// Misol: uzrdan 5 daqiqa ortiq kechikish
-function exampleLate(f) {
-  const g = Number(f.grace_minutes) || 0, late = g + 5
-  return { at: fmtHm(toMin(f.work_start) + late), late, g, fined: f.late_fine_after_grace ? late - g : late }
-}
-
-function FineExample({ f }) {
-  const { t } = useI18n()
-  if (!f.late_fine_from_salary && !f.early_fine_from_salary && !f.late_fine_after_grace) return null
-  const { day, days } = scheduleMinutes(f)
-  const ex = exampleLate(f), early = 30
-  const leave = fmtHm(toMin(f.work_end) - early)
-  const cur = f.currency || 'UZS'
-  const salaries = [3000000, 5000000, 6000000]
-  const anySalary = f.late_fine_from_salary || f.early_fine_from_salary
-  const price = (s) => (days && day ? s / (days * day) : 0)
-  const lateCost = (s) => ex.fined * (f.late_fine_from_salary ? price(s) : Number(f.late_fine_per_minute) || 0) + (Number(f.late_fine_per_case) || 0)
-  const earlyCost = (s) => early * (f.early_fine_from_salary ? price(s) : Number(f.early_fine_per_minute) || 0)
-  return (
-    <div className="fine-example">
-      <b>{t('set.ex_title')}</b>
-      <p className="muted small">{t('set.ex_month', { days, h: fmtNum(day / 60, day % 60 ? 1 : 0), m: day, total: fmtNum(days * day) })}</p>
-      <p className="small">{t('set.ex_case_late', { at: ex.at, n: ex.fined })}<br />{t('set.ex_case_early', { at: leave, n: early })}</p>
-      <table className="fine-table">
-        <thead>
-          <tr>
-            <th>{t('set.ex_salary')}</th>
-            {anySalary && <th>{t('set.ex_price')}</th>}
-            <th>{t('set.ex_late')}</th>
-            <th>{t('set.ex_early')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {salaries.map((s) => (
-            <tr key={s}>
-              <td>{fmtNum(s)}</td>
-              {anySalary && <td>{fmtNum(Math.round(price(s)))}</td>}
-              <td className="minus">−{fmtNum(Math.round(lateCost(s)))}</td>
-              <td className="minus">−{fmtNum(Math.round(earlyCost(s)))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="muted small">{t('set.ex_cur', { cur })}</p>
-      <p className="muted small">{t('set.ex_note')}</p>
-    </div>
-  )
-}
-
 const pickCompany = (c) => ({
   name: c.name, default_lang: c.default_lang, timezone: c.timezone, currency: c.currency,
   office_lat: c.office_lat, office_lng: c.office_lng, radius_m: c.radius_m, require_selfie: c.require_selfie,
@@ -98,12 +34,7 @@ const pickCompany = (c) => ({
   work_start: hhmm(c.work_start), work_end: hhmm(c.work_end), grace_minutes: c.grace_minutes,
   break_start: c.break_start ? hhmm(c.break_start) : '', break_end: c.break_end ? hhmm(c.break_end) : '',
   work_days: c.work_days || [],
-  late_fine_per_case: c.late_fine_per_case, late_fine_per_minute: c.late_fine_per_minute,
-  early_fine_per_minute: c.early_fine_per_minute, deduct_absent_days: c.deduct_absent_days,
-  late_fine_from_salary: !!c.late_fine_from_salary, early_fine_from_salary: !!c.early_fine_from_salary,
-  late_fine_after_grace: !!c.late_fine_after_grace,
-  kpi_salary_share: c.kpi_salary_share, w_attendance: c.w_attendance, w_tasks: c.w_tasks, w_rating: c.w_rating,
-  late_day_credit: Math.round(Number(c.late_day_credit) * 100),
+  ...payRulesFromDb(c),
 })
 
 export default function Settings() {
@@ -119,7 +50,7 @@ export default function Settings() {
   const [locBusy, setLocBusy] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const setV = (k, v) => setF({ ...f, [k]: v })
-  const wSum = Number(f.w_attendance) + Number(f.w_tasks) + Number(f.w_rating)
+  const wSum = weightSum(f)
 
   const useMyLocation = async () => {
     setLocBusy(true)
@@ -134,6 +65,8 @@ export default function Settings() {
   }
 
   const save = async () => {
+    const ruleErr = payRulesError(f, t)
+    if (ruleErr) return toast(ruleErr, 'error')
     if (wSum !== 100) return toast(t('set.weights_error', { n: wSum }), 'error')
     const coord = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')))
     const lat = coord(f.office_lat), lng = coord(f.office_lng)
@@ -147,12 +80,7 @@ export default function Settings() {
       face_check: f.require_selfie && f.face_check,
       work_start: f.work_start, work_end: f.work_end, grace_minutes: num(f.grace_minutes),
       break_start: f.break_start || null, break_end: f.break_end || null, work_days: f.work_days,
-      late_fine_per_case: num(f.late_fine_per_case), late_fine_per_minute: num(f.late_fine_per_minute),
-      early_fine_per_minute: num(f.early_fine_per_minute), deduct_absent_days: f.deduct_absent_days,
-      late_fine_from_salary: f.late_fine_from_salary, early_fine_from_salary: f.early_fine_from_salary,
-      late_fine_after_grace: f.late_fine_after_grace,
-      kpi_salary_share: num(f.kpi_salary_share), w_attendance: num(f.w_attendance), w_tasks: num(f.w_tasks),
-      w_rating: num(f.w_rating), late_day_credit: Math.min(100, Math.max(0, num(f.late_day_credit))) / 100,
+      ...payRulesToDb(f),
     }
     const { error } = await supabase.from('companies').update(payload).eq('id', company.id)
     setBusy(false)
@@ -242,55 +170,7 @@ export default function Settings() {
         </div>
       </section>
 
-      <section className="panel">
-        <h2>{t('set.fines')}</h2>
-        <div className="form-grid">
-          <Field label={t('set.late_per_case', { cur: f.currency })}><MoneyInput value={f.late_fine_per_case} onChange={set('late_fine_per_case')} /></Field>
-        </div>
-
-        <div className="fine-group">
-          <h3>{t('set.late_min_h')}</h3>
-          <Toggle checked={f.late_fine_from_salary} onChange={(v) => setV('late_fine_from_salary', v)}
-            label={t('set.from_salary')} hint={t('set.from_salary_hint')} />
-          {!f.late_fine_from_salary && (
-            <Field label={t('set.late_per_min', { cur: f.currency })}><MoneyInput value={f.late_fine_per_minute} onChange={set('late_fine_per_minute')} /></Field>
-          )}
-          <Toggle checked={f.late_fine_after_grace} onChange={(v) => setV('late_fine_after_grace', v)}
-            label={t('set.after_grace', { n: Number(f.grace_minutes) || 0 })}
-            hint={f.late_fine_after_grace ? t('set.after_grace_on', exampleLate(f)) : t('set.after_grace_off', exampleLate(f))} />
-        </div>
-
-        <div className="fine-group">
-          <h3>{t('set.early_min_h')}</h3>
-          <Toggle checked={f.early_fine_from_salary} onChange={(v) => setV('early_fine_from_salary', v)}
-            label={t('set.from_salary')} hint={t('set.from_salary_hint')} />
-          {!f.early_fine_from_salary && (
-            <Field label={t('set.early_per_min', { cur: f.currency })}><MoneyInput value={f.early_fine_per_minute} onChange={set('early_fine_per_minute')} /></Field>
-          )}
-        </div>
-
-        <FineExample f={f} />
-        <p className="muted small">{t('set.fines_hint')}</p>
-        <Toggle checked={f.deduct_absent_days} onChange={(v) => setV('deduct_absent_days', v)} label={t('set.deduct_absent')} hint={t('set.deduct_absent_hint')} />
-      </section>
-
-      <section className="panel">
-        <h2>{t('set.kpi')}</h2>
-        <div className="form-grid">
-          <Field label={t('set.w_attendance')}><input type="number" min="0" max="100" value={f.w_attendance} onChange={set('w_attendance')} /></Field>
-          <Field label={t('set.w_tasks')}><input type="number" min="0" max="100" value={f.w_tasks} onChange={set('w_tasks')} /></Field>
-          <Field label={t('set.w_rating')}><input type="number" min="0" max="100" value={f.w_rating} onChange={set('w_rating')} /></Field>
-        </div>
-        <p className={wSum === 100 ? 'muted small' : 'text-danger small'}>{t('set.weights_sum', { n: wSum })}</p>
-        <div className="form-grid">
-          <Field label={t('set.kpi_share')} hint={t('set.kpi_share_hint', { n: f.kpi_salary_share, m: 100 - Number(f.kpi_salary_share) })}>
-            <input type="number" min="0" max="100" value={f.kpi_salary_share} onChange={set('kpi_salary_share')} />
-          </Field>
-          <Field label={t('set.late_credit')} hint={t('set.late_credit_hint')}>
-            <input type="number" min="0" max="100" value={f.late_day_credit} onChange={set('late_day_credit')} />
-          </Field>
-        </div>
-      </section>
+      <PayRules f={f} setF={setF} />
 
       {changed > 0 && (
         <div className="save-bar" role="status">
