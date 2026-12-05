@@ -41,7 +41,6 @@ create table if not exists public.companies (
   late_fine_from_salary  boolean not null default false, -- daqiqa narxi = oylik ÷ (oydagi ish kunlari × kunlik ish daqiqalari)
   early_fine_from_salary boolean not null default false,
   late_fine_after_grace  boolean not null default false, -- uzrli daqiqalar jarimadan ayiriladi (20 daq kechiksa, uzr 15 → 5 daq)
-  minute_price_days smallint check (minute_price_days between 15 and 31), -- null: oyning haqiqiy ish kunlari; aks holda doimiy (masalan 22)
   deduct_absent_days    boolean not null default true,
   -- KPI va oylik
   kpi_salary_share      int not null default 30 check (kpi_salary_share between 0 and 100),
@@ -218,9 +217,6 @@ alter table public.platform_settings add column if not exists functions_url text
 alter table public.companies add column if not exists late_fine_from_salary  boolean not null default false;
 alter table public.companies add column if not exists early_fine_from_salary boolean not null default false;
 alter table public.companies add column if not exists late_fine_after_grace  boolean not null default false;
-
--- v8: daqiqa narxi doimiy oy bo'yicha (masalan 22 ish kuni) — null bo'lsa oyning haqiqiy ish kunlari
-alter table public.companies add column if not exists minute_price_days smallint check (minute_price_days between 15 and 31);
 
 -- Rasmli xabarlar navbati: server funksiyasi (tg-photo) rasmni yopiq ombordan olib, Telegram'ga yuboradi.
 -- token — faqat baza va funksiya biladi; xabar bir marta yuboriladi (sent_at).
@@ -1163,8 +1159,7 @@ begin
            end as v_kpi,
            sc.base_salary * (100 - c.kpi_salary_share) / 100.0 as fixed_base,
            sc.base_salary * c.kpi_salary_share / 100.0 as kpi_base,
-           case when coalesce(c.minute_price_days, sc.full_days) > 0 and sc.day_min > 0
-                then sc.base_salary / (coalesce(c.minute_price_days, sc.full_days) * sc.day_min) else 0 end as min_price,
+           case when sc.full_days > 0 and sc.day_min > 0 then sc.base_salary / (sc.full_days * sc.day_min) else 0 end as min_price,
            case when sc.full_days > 0 then least(1.0, sc.planned::numeric / sc.full_days) else 0 end as prorate
       from sc
   ),

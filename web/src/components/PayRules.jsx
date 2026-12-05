@@ -6,7 +6,6 @@ import MoneyInput from './MoneyInput.jsx'
 // KPI tarkibi va jonli «Oy misoli». Bazadagi ustunlarga o'girish — payRulesToDb().
 
 const n = (v) => Number(v) || 0
-const toMin = (hm) => { const [h, m] = String(hm || '0:0').split(':').map(Number); return h * 60 + (m || 0) }
 
 // Kompaniya ustunlaridan tanlovlarni chiqarish
 export function payRulesFromDb(c) {
@@ -23,7 +22,6 @@ export function payRulesFromDb(c) {
     early_fine_per_minute: c.early_fine_per_minute,
     late_fine_after_grace: !!c.late_fine_after_grace,
     late_day_credit: credit,
-    minute_price_days: c.minute_price_days ?? '',
     use_attendance: n(c.w_attendance) > 0, use_tasks: n(c.w_tasks) > 0, use_rating: n(c.w_rating) > 0,
     w_attendance: c.w_attendance, w_tasks: c.w_tasks, w_rating: c.w_rating,
     kpi_salary_share: c.kpi_salary_share,
@@ -42,7 +40,6 @@ export function payRulesToDb(f) {
     early_fine_from_salary: em === 'min_salary',
     early_fine_per_minute: em === 'min_fixed' ? n(f.early_fine_per_minute) : 0,
     deduct_absent_days: f.absent_mode === 'day',
-    minute_price_days: f.minute_price_days === '' ? null : n(f.minute_price_days),
     w_attendance: f.use_attendance ? n(f.w_attendance) : 0,
     w_tasks: f.use_tasks ? n(f.w_tasks) : 0,
     w_rating: f.use_rating ? n(f.w_rating) : 0,
@@ -54,24 +51,11 @@ export function weightSum(f) {
   return (f.use_attendance ? n(f.w_attendance) : 0) + (f.use_tasks ? n(f.w_tasks) : 0) + (f.use_rating ? n(f.w_rating) : 0)
 }
 
-function monthDays(f) {
-  const now = new Date(), y = now.getFullYear(), mo = now.getMonth()
-  const last = new Date(y, mo + 1, 0).getDate()
-  let days = 0
-  for (let d = 1; d <= last; d++) { const w = new Date(y, mo, d).getDay() || 7; if ((f.work_days || []).includes(w)) days++ }
-  let day = toMin(f.work_end) - toMin(f.work_start)
-  if (day <= 0) day += 1440
-  if (f.break_start && f.break_end && toMin(f.break_end) > toMin(f.break_start)) day -= toMin(f.break_end) - toMin(f.break_start)
-  return { days, day: Math.max(0, day) }
-}
-
 export default function PayRules({ f, setF }) {
   const { t } = useI18n()
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   const cur = f.currency || 'UZS'
   const grace = n(f.grace_minutes)
-  const { days } = monthDays(f)
-  const usesSalaryMinute = f.late_mode === 'min_salary' || f.early_mode === 'min_salary'
   const lateByMinute = f.late_mode === 'min_salary' || f.late_mode === 'min_fixed'
 
   const toggleKpi = (k, on) => setF((x) => {
@@ -143,14 +127,6 @@ export default function PayRules({ f, setF }) {
               <option value="kpi">{t('pr.o_absent_kpi')}</option>
             </select>
           </Field>
-          {usesSalaryMinute && (
-            <Field label={t('pr.price_days')} hint={t('pr.price_days_hint')}>
-              <select value={f.minute_price_days} onChange={(e) => set('minute_price_days', e.target.value)}>
-                <option value="">{t('pr.price_days_real', { n: days })}</option>
-                {[22, 24, 26].map((d) => <option key={d} value={d}>{t('pr.price_days_fixed', { n: d })}</option>)}
-              </select>
-            </Field>
-          )}
         </div>
         {lateByMinute && (
           <Toggle checked={f.late_fine_after_grace} onChange={(v) => set('late_fine_after_grace', v)}
