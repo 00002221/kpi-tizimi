@@ -762,3 +762,12 @@ a.tile:hover { transform: translateY(-1px); }
 }
 
 .cal-day.is-today { box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* ===== Avans ===== */
+.salary-table .subtotal td { font-weight: 600; }
+.salary-table .total.over td:last-child { color: var(--pom-ink); }
+.adv-cell { display: flex; align-items: baseline; gap: 6px; }
+.adv-del { margin-left: auto; border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.adv-del:hover { color: var(--pom-ink); background: var(--line); }
+.adv-preview { margin-top: 2px; }
+.table-tight th, .table-tight td { padding-left: 10px; padding-right: 10px; }

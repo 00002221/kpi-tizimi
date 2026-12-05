@@ -1,5 +1,6 @@
 import { useI18n } from '../i18n/index.jsx'
-import { fmtMinutes, fmtMoney, fmtNum } from '../lib/utils.js'
+import { fmtDate, fmtMinutes, fmtMoney, fmtNum } from '../lib/utils.js'
+import { sumAdvances } from '../lib/advances.js'
 
 function Meter({ label, value, weight }) {
   const { t } = useI18n()
@@ -16,7 +17,7 @@ function Meter({ label, value, weight }) {
 }
 
 // Bitta ishchining oylik KPI va maosh tafsiloti (month_report qatoridan)
-export default function KpiBreakdown({ row, company, showSalary = true, showFacts = true, inProgress = false }) {
+export default function KpiBreakdown({ row, company, showSalary = true, showFacts = true, inProgress = false, advances = [], onDeleteAdvance }) {
   const { t } = useI18n()
   const cur = company?.currency || 'UZS'
   const rate = (fromSalary, fixed) => Math.round(Number(fromSalary ? row.minute_price : fixed) || 0)
@@ -25,6 +26,9 @@ export default function KpiBreakdown({ row, company, showSalary = true, showFact
   // Oddiy rejim: oylik to'liq qat'iy, KPI pulga ta'sir qilmaydi — KPI ko'rsatilmaydi
   const simple = Number(company.kpi_salary_share) === 0
   const prorated = Number(row.fixed_part) + Number(row.kpi_part) < Number(row.base_salary)
+  // Avans: hisoblangan oylikdan ayriladi, qolgani qo'lga beriladi
+  const adv = sumAdvances(advances)
+  const toHand = Number(row.salary) - adv
   return (
     <div className="kpi-breakdown">
       {!simple && (<>
@@ -76,10 +80,25 @@ export default function KpiBreakdown({ row, company, showSalary = true, showFact
                 <td>−{fmtMoney(row.early_fine, cur)}</td>
               </tr>
             )}
-            <tr className="total"><td>{inProgress ? t('pay.total_so_far') : t('pay.total')}</td><td>{fmtMoney(row.salary, cur)}</td></tr>
+            {adv > 0 ? (<>
+              <tr className="subtotal"><td>{inProgress ? t('pay.earned_so_far') : t('pay.earned')}</td><td>{fmtMoney(row.salary, cur)}</td></tr>
+              {advances.map((a) => (
+                <tr key={a.id} className="minus adv-row">
+                  <td><span className="adv-cell">
+                    {t('pay.advance')} <small className="muted">{fmtDate(a.given_on).slice(0, 5)}{a.note ? ` · ${a.note}` : ''}</small>
+                    {onDeleteAdvance && <button type="button" className="adv-del" onClick={() => onDeleteAdvance(a)} aria-label={t('common.delete')}>×</button>}
+                  </span></td>
+                  <td>−{fmtMoney(a.amount, cur)}</td>
+                </tr>
+              ))}
+              <tr className={`total${toHand < 0 ? ' over' : ''}`}><td>{t('pay.to_hand')}</td><td>{fmtMoney(toHand, cur)}</td></tr>
+            </>) : (
+              <tr className="total"><td>{inProgress ? t('pay.total_so_far') : t('pay.total')}</td><td>{fmtMoney(row.salary, cur)}</td></tr>
+            )}
           </tbody>
         </table>
       )}
+      {showSalary && toHand < 0 && <p className="text-danger small" style={{ margin: '8px 0 0' }}>{t('pay.over_advance', { n: fmtMoney(-toHand, cur) })}</p>}
       {showSalary && inProgress && <p className="muted small" style={{ margin: '8px 0 0' }}>{t('pay.so_far_note')}</p>}
     </div>
   )

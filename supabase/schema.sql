@@ -1452,6 +1452,37 @@ create policy selfies_select on storage.objects for select to authenticated
               or ((storage.foldername(name))[1] = public.my_company_id()::text and public.is_admin())));
 
 -- =====================================================================
+--  v10: AVANS — oy ichida berilgan pul, shu oyning oyligidan ayriladi
+--  Avans qaysi sanada berilgan bo'lsa, o'sha oyning oyligidan chiqadi.
+-- =====================================================================
+
+create table if not exists public.advances (
+  id         uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  member_id  uuid not null references public.members(id) on delete cascade,
+  amount     numeric(14,2) not null check (amount > 0),
+  given_on   date not null,
+  note       text,
+  created_by uuid references public.members(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists advances_company_day_idx on public.advances(company_id, given_on);
+create index if not exists advances_member_day_idx on public.advances(member_id, given_on);
+
+alter table public.advances enable row level security;
+
+-- Xodim faqat o'z avanslarini ko'radi; admin kompaniyadagi hammasini boshqaradi
+drop policy if exists advances_select on public.advances;
+create policy advances_select on public.advances for select to authenticated
+  using (member_id = public.my_member_id() or (company_id = public.my_company_id() and public.is_admin()));
+
+drop policy if exists advances_admin on public.advances;
+create policy advances_admin on public.advances for all to authenticated
+  using (company_id = public.my_company_id() and public.is_admin())
+  with check (company_id = public.my_company_id() and public.is_admin()
+              and exists (select 1 from public.members m where m.id = member_id and m.company_id = public.my_company_id()));
+
+-- =====================================================================
 --  RUXSATLAR
 -- =====================================================================
 
