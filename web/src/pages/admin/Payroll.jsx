@@ -74,7 +74,7 @@ export default function Payroll() {
 
   return (
     <div className="stack-lg">
-      <PageHeader title={t('nav.payroll')} sub={month === thisMonth ? t('pay.current_note') : undefined}>
+      <PageHeader title={simple ? t('nav.salary') : t('nav.payroll')} sub={month === thisMonth ? t('pay.current_note') : undefined}>
         <Button variant="secondary" onClick={doExport} disabled={!rows?.length}>{t('common.export_excel')}</Button>
       </PageHeader>
       <div className="toolbar">

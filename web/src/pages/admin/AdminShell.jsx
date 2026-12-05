@@ -56,13 +56,16 @@ export default function AdminShell() {
   const loc = useLocation()
   useEffect(() => setMore(false), [loc.pathname])
 
+  // Sodda rejimda (KPI ulushi 0) «KPI» o'rniga «Oylik»
+  const simplePay = Number(company?.kpi_salary_share) === 0
+  const payLabel = simplePay ? t('nav.salary') : t('nav.payroll')
   const nav = [
     { to: '/', label: t('nav.dashboard'), end: true },
     { to: '/attendance', label: t('nav.attendance') },
     { to: '/employees', label: t('nav.employees') },
     { to: '/tasks', label: t('nav.tasks') },
     { to: '/ratings', label: t('nav.ratings') },
-    { to: '/payroll', label: t('nav.payroll') },
+    { to: '/payroll', label: payLabel },
     { to: '/settings', label: t('nav.settings') },
     ...(isPlatform ? [{ to: '/platform', label: t('nav.platform') }] : []),
   ]
@@ -74,7 +77,7 @@ export default function AdminShell() {
     { to: '/', label: t('nav.home_s'), icon: I.home, end: true },
     { to: '/attendance', label: t('nav.att_s'), icon: I.clock },
     { to: '/employees', label: t('nav.employees'), icon: I.people },
-    { to: '/payroll', label: 'KPI', icon: I.chart },
+    { to: '/payroll', label: simplePay ? t('nav.salary') : 'KPI', icon: I.chart },
   ]
   const moreItems = [
     { to: '/tasks', label: t('nav.tasks'), icon: I.tasks },
