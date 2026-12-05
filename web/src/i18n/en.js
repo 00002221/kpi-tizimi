@@ -89,8 +89,12 @@ export default {
   'checkin.done_ok': 'Checked in: you are on time',
   'checkin.done_late': 'Checked in: {n} min late',
   'checkout.done': 'Checked out',
+  'checkout.early_text2': "Work ends at {time}, {d} left. If you leave now, it will be marked as leaving early.",
+  'checkout.early_money': "Time left early is deducted from your pay.",
+  'today.until_end': "{d} until the end of work",
+  'pay.total_so_far': "So far",
+  'pay.so_far_note': "The month isn't over yet: the amount is final at month end.",
   'checkout.early_title': "Your workday isn't over yet",
-  'checkout.early_text': 'Work ends at {time}. If you leave now, it will be recorded as leaving early.',
   'checkout.early_confirm': 'Leave anyway',
 
   'selfie.title': 'Selfie',

@@ -3,7 +3,7 @@ import { cls, fmtTime, isoDow } from '../lib/utils.js'
 
 // Bitta ishchining oy kalendari (attendance_grid qatorlaridan).
 // Kelgan kunlarda kelgan vaqti, erta ketgan kunda pastki chiziq, «Ketdim» avtomatik yopilgan kunda uzuq chegara.
-export default function MonthCalendar({ rows, tz }) {
+export default function MonthCalendar({ rows, tz, today }) {
   const { t } = useI18n()
   if (!rows.length) return null
   const lead = isoDow(rows[0].day) - 1
@@ -28,7 +28,7 @@ export default function MonthCalendar({ rows, tz }) {
         {rows.map((r) => (
           <div
             key={r.day}
-            className={cls('cal-day', `st-${r.status}`, early(r) && 'is-early', r.check_out_auto && 'is-auto')}
+            className={cls('cal-day', `st-${r.status}`, early(r) && 'is-early', r.check_out_auto && 'is-auto', r.day === today && 'is-today')}
             title={titleOf(r)}
           >
             <span className="cal-num">{Number(r.day.slice(8, 10))}</span>

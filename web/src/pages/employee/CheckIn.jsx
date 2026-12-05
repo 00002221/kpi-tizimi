@@ -147,6 +147,9 @@ export default function CheckIn({ embedded }) {
   else if (checkedIn) {
     state = att.status === 'late' ? 'late' : 'ontime'
     msg = att.status === 'late' ? t('today.late_msg', { n: att.late_minutes }) : t('today.ontime_msg')
+    // Kelgandan bir soat o'tgach — ish tugashigacha qolgan vaqt
+    const inM = att.check_in_at ? toMin(fmtTime(att.check_in_at, company?.timezone)) : nowM
+    if (we != null && nowM >= inM + 60 && nowM < we) msg = t('today.until_end', { d: fmtMinutes(we - nowM, t) })
     if (nowM > toMin(s.work_end)) msg = t('today.leave_reminder')
   } else if (!today.is_workday) { state = 'off'; msg = today.holiday ? t('checkin.holiday', { name: today.holiday }) : t('checkin.day_off') }
   else if (nowM < ws) { state = 'before'; msg = t('today.starts_in', { d: fmtMinutes(ws - nowM, t) }) }
@@ -244,7 +247,10 @@ export default function CheckIn({ embedded }) {
           </>
         }
       >
-        <p>{t('checkout.early_text', { time: hhmm(s.work_end) })}</p>
+        <p>{t('checkout.early_text2', { time: hhmm(s.work_end), d: fmtMinutes(Math.max(0, toMin(s.work_end) - toMin(clock)), t) })}</p>
+        {(company?.early_fine_from_salary || Number(company?.early_fine_per_minute) > 0) && (
+          <p className="text-danger" style={{ fontWeight: 600 }}>{t('checkout.early_money')}</p>
+        )}
       </Modal>
     </div>
   )

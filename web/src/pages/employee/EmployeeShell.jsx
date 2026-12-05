@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
 import CheckIn from './CheckIn.jsx'
@@ -15,10 +17,17 @@ const Icon = {
 
 export default function EmployeeShell() {
   const { t } = useI18n()
-  const { company } = useAuth()
+  const { company, member } = useAuth()
+  // Kompaniya vazifa ishlatmasa (KPI'da vazifalar 0% va xodimga vazifa berilmagan) — bo'lim menyuda ko'rinmaydi
+  const [hasTasks, setHasTasks] = useState(true)
+  useEffect(() => {
+    if (Number(company?.w_tasks) > 0 || !member?.id) { setHasTasks(true); return }
+    supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('assignee_id', member.id)
+      .then(({ count, error }) => setHasTasks(Boolean(error) || (count || 0) > 0))
+  }, [company?.w_tasks, member?.id])
   const items = [
     { to: '/', label: t('nav.today'), icon: Icon.today, end: true },
-    { to: '/tasks', label: t('nav.my_tasks'), icon: Icon.tasks },
+    ...(hasTasks ? [{ to: '/tasks', label: t('nav.my_tasks'), icon: Icon.tasks }] : []),
     { to: '/stats', label: t('nav.my_stats'), icon: Icon.stats },
     { to: '/profile', label: t('nav.profile'), icon: Icon.profile },
   ]
