@@ -2,8 +2,8 @@ import { useI18n } from '../i18n/index.jsx'
 import { Field, Toggle } from './ui.jsx'
 import MoneyInput from './MoneyInput.jsx'
 
-// Oylik qoidalari: har bir hodisa (kechikish, erta ketish, kelmagan kun) uchun bitta tanlov,
-// KPI tarkibi va jonli «Oy misoli». Bazadagi ustunlarga o'girish — payRulesToDb().
+// Oylik qoidalari: har bir hodisa (kechikish, erta ketish, kelmagan kun) uchun bitta tanlov va KPI tarkibi.
+// Bazadagi ustunlardan o'qish — payRulesFromDb(), yozish — payRulesToDb(), tekshiruv — payRulesError().
 
 const n = (v) => Number(v) || 0
 
@@ -13,7 +13,7 @@ export function payRulesFromDb(c) {
   const late_mode = c.late_fine_from_salary ? 'min_salary'
     : n(c.late_fine_per_minute) > 0 ? 'min_fixed'
       : n(c.late_fine_per_case) > 0 ? 'case'
-        : credit < 100 ? 'kpi' : 'none'
+        : credit < 100 && n(c.w_attendance) > 0 ? 'kpi' : 'none'
   const early_mode = c.early_fine_from_salary ? 'min_salary' : n(c.early_fine_per_minute) > 0 ? 'min_fixed' : 'none'
   return {
     late_mode, early_mode,
@@ -47,6 +47,17 @@ export function payRulesToDb(f) {
   }
 }
 
+// Saqlashdan oldin: tanlangan usulga summa kiritilganmi, ulushlar to'g'rimi
+export function payRulesError(f, t) {
+  if (f.late_mode === 'min_fixed' && !(n(f.late_fine_per_minute) > 0)) return t('pr.err_amount', { what: t('pr.late_lbl') })
+  if (f.late_mode === 'case' && !(n(f.late_fine_per_case) > 0)) return t('pr.err_amount', { what: t('pr.late_lbl') })
+  if (f.early_mode === 'min_fixed' && !(n(f.early_fine_per_minute) > 0)) return t('pr.err_amount', { what: t('pr.early_lbl') })
+  if (f.late_mode === 'kpi' && (n(f.late_day_credit) < 0 || n(f.late_day_credit) > 99)) return t('pr.err_credit')
+  if (![f.use_attendance, f.use_tasks, f.use_rating].some(Boolean)) return t('pr.kpi_none')
+  if (n(f.kpi_salary_share) < 0 || n(f.kpi_salary_share) > 100) return t('pr.err_share')
+  return null
+}
+
 export function weightSum(f) {
   return (f.use_attendance ? n(f.w_attendance) : 0) + (f.use_tasks ? n(f.w_tasks) : 0) + (f.use_rating ? n(f.w_rating) : 0)
 }
@@ -62,6 +73,11 @@ export default function PayRules({ f, setF }) {
     const y = { ...x, [k]: on }
     const list = [['use_attendance', 'w_attendance'], ['use_tasks', 'w_tasks'], ['use_rating', 'w_rating']].filter(([u]) => y[u])
     if (list.length === 1) y[list[0][1]] = 100
+    // O'chirilgan qismning ulushi qolganlardan birinchisiga o'tadi — yig'indi 100 bo'lib qoladi
+    if (!on && list.length > 1) {
+      const wk = { use_attendance: 'w_attendance', use_tasks: 'w_tasks', use_rating: 'w_rating' }[k]
+      y[list[0][1]] = n(y[list[0][1]]) + n(x[wk])
+    }
     if (on && list.length > 1) {
       const wk = { use_attendance: 'w_attendance', use_tasks: 'w_tasks', use_rating: 'w_rating' }[k]
       const others = list.filter(([u]) => u !== k).reduce((sum, [, w]) => sum + n(y[w]), 0)

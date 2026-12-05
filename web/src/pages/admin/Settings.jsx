@@ -8,7 +8,7 @@ import TimeInput from '../../components/TimeInput.jsx'
 import DayTimeline from '../../components/DayTimeline.jsx'
 import LocationFinder from '../../components/LocationFinder.jsx'
 import { validLatLng } from '../../lib/geo.js'
-import PayRules, { payRulesFromDb, payRulesToDb, weightSum } from '../../components/PayRules.jsx'
+import PayRules, { payRulesError, payRulesFromDb, payRulesToDb, weightSum } from '../../components/PayRules.jsx'
 
 const MapPicker = lazy(() => import('../../components/MapPicker.jsx'))
 
@@ -65,6 +65,8 @@ export default function Settings() {
   }
 
   const save = async () => {
+    const ruleErr = payRulesError(f, t)
+    if (ruleErr) return toast(ruleErr, 'error')
     if (wSum !== 100) return toast(t('set.weights_error', { n: wSum }), 'error')
     const coord = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')))
     const lat = coord(f.office_lat), lng = coord(f.office_lng)
