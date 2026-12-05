@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
@@ -494,6 +494,7 @@ function Monthly() {
   const [error, setError] = useState(null)
   const [edit, setEdit] = useState(null) // { row, date, selfie }
   const [reload, setReload] = useState(0)
+  const [openCard, setOpenCard] = useState(null) // telefonda bir vaqtda faqat bitta kalendar ochiq
   const [grace, setGrace] = useState({})
 
   useEffect(() => {
@@ -566,7 +567,8 @@ function Monthly() {
         <>
           <div className="m-list only-mobile">
             {data.matrix.map((m) => (
-              <MonthCard key={m.member_id} m={m} r={data.byId[m.member_id] || {}} month={month} onOpen={(d) => openDay(m.member_id, d)} />
+              <MonthCard key={m.member_id} m={m} r={data.byId[m.member_id] || {}} month={month} onOpen={(d) => openDay(m.member_id, d)}
+                open={openCard === m.member_id} onToggle={(v) => setOpenCard(v ? m.member_id : null)} />
             ))}
           </div>
           <p className="muted small only-desktop" style={{ margin: '0 0 -6px' }}>{t('att.click_hint')}</p>
@@ -620,13 +622,18 @@ function Monthly() {
 }
 
 // Telefonda: har bir xodim uchun oy kalendari (kunni bosib tahrirlash)
-function MonthCard({ m, r, month, onOpen }) {
+function MonthCard({ m, r, month, onOpen, open, onToggle }) {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
+  const setOpen = (v) => onToggle(typeof v === 'function' ? v(open) : v)
+  const ref = useRef(null)
+  // Ochilganda kartochka ekranda ko'rinsin (tepadagi kalendar yopilib, sahifa siljisa ham)
+  useEffect(() => {
+    if (open) requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }, [open])
   const lead = (new Date(`${month}-01T00:00:00`).getDay() + 6) % 7
   const weekdays = t('cal.weekdays').split(',')
   return (
-    <div className="m-card m-card-col month-card">
+    <div ref={ref} className="m-card m-card-col month-card">
       <button type="button" className="month-card-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <span className="m-card-title">{m.full_name}</span>
         <span className="month-card-toggle">{open ? t('att.cal_hide') : t('att.cal_show')}</span>
