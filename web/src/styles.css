@@ -738,3 +738,22 @@ button.m-card:active { background: var(--lapis-50); }
 .strip-cell.st-late { background: var(--saffron); }
 .strip-cell.st-absent { background: var(--pom); }
 .strip-cell.st-excused { background: #B9AEF0; }
+
+/* Bosh sahifa: bosiladigan raqamlar, muammolar ro'yxati, intizom */
+a.tile { text-decoration: none; transition: transform .12s ease; }
+a.tile:hover { transform: translateY(-1px); }
+.tile-not_yet { background: #E6E8F0; color: var(--ink-2); }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.people-list li:has(> .people-link) { display: block; padding: 0; }
+.people-link { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 0; color: inherit; text-decoration: none; }
+.people-link:hover span:first-child { text-decoration: underline; }
+.disc-list li { grid-template-columns: 1fr auto; }
+.disc-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+@media (max-width: 860px) {
+  .tiles { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tile { padding: 10px 12px; border-radius: 14px; }
+  .tile-num { font-size: 24px; }
+  .tile-label { font-size: 12.5px; line-height: 1.25; }
+  .disc-list li { grid-template-columns: 1fr; gap: 6px; }
+  .disc-chips { justify-content: flex-start; }
+}

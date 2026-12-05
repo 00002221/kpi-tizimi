@@ -198,7 +198,6 @@ export default {
 
   // Bosh sahifa
   'dash.expected': 'Bugun kutilmoqda',
-  'dash.not_here': 'Kelmagan',
   'dash.no_office': "Ishxona joylashuvi belgilanmagan. Busiz ishchilar kelganini belgilay olmaydi.",
   'dash.pending': "{n} ta xodim tasdiqlashni kutmoqda",
   'dash.review': "Ko'rib chiqish",
@@ -208,6 +207,12 @@ export default {
   'dash.today_issues': 'Bugun kechikkan va kelmaganlar',
   'dash.all_good': 'Bugun hamma vaqtida keldi',
   'dash.kpi_month': 'Shu oy KPI',
+  'dash.left_early': "Erta ketdi {n} daq",
+  'dash.discipline': "Shu oy intizom",
+  'dash.all_on_time_month': "Bu oy hamma vaqtida kelmoqda",
+  'dash.d_late': "{n} marta kech, {m} daq",
+  'dash.d_absent': "{n} kun kelmadi",
+  'dash.d_early': "Erta ketdi {m} daq",
   'dash.no_data': "Hozircha ma'lumot yo'q",
 
   // Davomat

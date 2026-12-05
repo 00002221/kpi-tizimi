@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../supabase.js'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Button, Empty, FaceBadge, Field, Modal, PageHeader, Spinner, StatusBadge, Tabs, useToast, useConfirm } from '../../components/ui.jsx'
@@ -131,7 +132,9 @@ function Daily() {
   const [edit, setEdit] = useState(null)
   const [photo, setPhoto] = useState(null)
   const [grace, setGrace] = useState({}) // member_id -> kechikish chegarasi (daqiqa)
-  const [filter, setFilter] = useState('all')
+  // Bosh sahifadan kelganda: ?f=late (filtr) yoki ?m=<xodim> (tahrirlash oynasi)
+  const [params, setParams] = useSearchParams()
+  const [filter, setFilter] = useState(params.get('f') || 'all')
 
   useEffect(() => {
     supabase.from('member_schedule').select('member_id, grace_minutes').eq('company_id', company.id)
@@ -156,6 +159,13 @@ function Daily() {
   useEffect(() => { load() }, [load])
 
   const shown = useMemo(() => (rows || []).filter((r) => matchFilter(r, filter)), [rows, filter])
+  useEffect(() => {
+    const m = params.get('m')
+    if (!m || !rows) return
+    const r = rows.find((x) => x.member_id === m)
+    if (r && r.status !== 'future') setEdit(r)
+    setParams({}, { replace: true })
+  }, [rows, params, setParams])
 
   const doExport = () => exportXlsx(`davomat-${date}`, [{
     name: date,
