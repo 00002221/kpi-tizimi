@@ -189,7 +189,6 @@ export default {
   'profile.pw_changed': 'Пароль изменён',
 
   'dash.expected': 'Ожидается сегодня',
-  'dash.not_here': 'Нет на месте',
   'dash.no_office': 'Местоположение офиса не указано. Без него сотрудники не смогут отмечаться.',
   'dash.pending': 'Сотрудников ждут подтверждения: {n}',
   'dash.review': 'Рассмотреть',
@@ -199,6 +198,12 @@ export default {
   'dash.today_issues': 'Сегодня опоздали и отсутствуют',
   'dash.all_good': 'Сегодня все пришли вовремя',
   'dash.kpi_month': 'KPI за месяц',
+  'dash.left_early': "Ушёл раньше на {n} мин",
+  'dash.discipline': "Дисциплина за месяц",
+  'dash.all_on_time_month': "В этом месяце все приходят вовремя",
+  'dash.d_late': "{n} опозд., {m} мин",
+  'dash.d_absent': "{n} дн. неявки",
+  'dash.d_early': "Ранний уход {m} мин",
   'dash.no_data': 'Данных пока нет',
 
   'att.excused_range': "Дни по уважительной причине",

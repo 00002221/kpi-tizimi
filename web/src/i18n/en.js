@@ -189,7 +189,6 @@ export default {
   'profile.pw_changed': 'Password changed',
 
   'dash.expected': 'Expected today',
-  'dash.not_here': 'Not here',
   'dash.no_office': "The office location isn't set. Employees can't check in without it.",
   'dash.pending': '{n} employee(s) waiting for approval',
   'dash.review': 'Review',
@@ -199,6 +198,12 @@ export default {
   'dash.today_issues': 'Late and absent today',
   'dash.all_good': 'Everyone arrived on time today',
   'dash.kpi_month': 'KPI this month',
+  'dash.left_early': "Left {n} min early",
+  'dash.discipline': "Discipline this month",
+  'dash.all_on_time_month': "Everyone is on time this month",
+  'dash.d_late': "{n}× late, {m} min",
+  'dash.d_absent': "{n} days absent",
+  'dash.d_early': "Left early {m} min",
   'dash.no_data': 'No data yet',
 
   'att.excused_range': "Excused days",

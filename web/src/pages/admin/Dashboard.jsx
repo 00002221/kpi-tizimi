@@ -60,19 +60,32 @@ export default function Dashboard() {
   }, [company.id, today, t])
 
   if (!d) return <Spinner />
+  const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 860px)').matches
 
+  const simple = Number(company.kpi_salary_share) === 0
   const exp = d.today.filter((r) => r.expected || ['present', 'late'].includes(r.status))
   const count = (s) => exp.filter((r) => r.status === s).length
+  // Raqam bosilsa — Davomat shu filtr bilan ochiladi
   const tiles = [
-    { key: 'expected', label: t('dash.expected'), value: exp.length },
-    { key: 'present', label: t('status.present'), value: count('present') },
-    { key: 'late', label: t('status.late'), value: count('late') },
-    { key: 'absent', label: t('dash.not_here'), value: count('absent') + count('not_yet') },
-    { key: 'excused', label: t('status.excused'), value: count('excused') },
-  ]
+    { key: 'expected', f: 'all', label: t('dash.expected'), value: exp.length },
+    { key: 'present', f: 'present', label: t('status.present'), value: count('present') },
+    { key: 'late', f: 'late', label: t('status.late'), value: count('late') },
+    { key: 'not_yet', f: 'not_yet', label: t('status.not_yet'), value: count('not_yet'), hideZero: true },
+    { key: 'absent', f: 'absent', label: t('status.absent'), value: count('absent') },
+    { key: 'excused', f: 'excused', label: t('status.excused'), value: count('excused'), hideZero: true },
+  ].filter((x) => !x.hideZero || x.value > 0)
   const faceFlags = d.today.filter((r) => r.face_status === 'mismatch' || r.face_status === 'no_face').length
-  const issues = exp.filter((r) => ['late', 'absent', 'not_yet'].includes(r.status))
-    .sort((a, b) => (a.status === b.status ? 0 : a.status === 'late' ? 1 : -1))
+  // Bugungi muammolar: kelmadi, hali kelmagan, kechikdi, erta ketdi, «Ketdim» bosilmagan
+  const came = (r) => r.status === 'present' || r.status === 'late'
+  const issueKind = (r) => r.status === 'absent' ? 'absent' : r.status === 'not_yet' ? 'not_yet'
+    : came(r) && r.check_out_auto ? 'no_out' : came(r) && r.early_leave_minutes > 0 ? 'early' : r.status === 'late' ? 'late' : null
+  const ORDER = { absent: 0, not_yet: 1, late: 2, early: 3, no_out: 4 }
+  const issues = exp.map((r) => ({ ...r, kind: issueKind(r) })).filter((r) => r.kind)
+    .sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (b.late_minutes || 0) - (a.late_minutes || 0))
+  // Sodda rejim: shu oy intizomi (kechikish daqiqalari, kelmagan kunlar, erta ketish)
+  const discipline = d.report
+    .map((r) => ({ ...r, score: (r.absent_days || 0) * 600 + (r.late_minutes || 0) + (r.early_minutes || 0) }))
+    .filter((r) => r.score > 0).sort((a, b) => b.score - a.score)
 
   const trend = d.stats.map((r) => ({ label: fmtDate(r.day).slice(0, 5), on_time: r.on_time, late: r.late, absent: r.absent }))
   const kpiRows = d.report.filter((r) => r.kpi != null).map((r) => ({ name: r.full_name, kpi: Number(r.kpi) }))
@@ -98,10 +111,10 @@ export default function Dashboard() {
 
       <div className="tiles">
         {tiles.map((x) => (
-          <div key={x.key} className={`tile tile-${x.key}`}>
+          <Link key={x.key} to={x.f === 'all' ? '/attendance' : `/attendance?f=${x.f}`} className={`tile tile-${x.key}`}>
             <span className="tile-num">{x.value}</span>
             <span className="tile-label">{x.label}</span>
-          </div>
+          </Link>
         ))}
       </div>
 
@@ -110,7 +123,7 @@ export default function Dashboard() {
           <h2>{t('dash.trend')}</h2>
           {trend.length === 0 ? <Empty title={t('dash.no_data')} /> : (
             <div className="chart-box">
-              <ResponsiveContainer width="100%" height={260}>
+              <ResponsiveContainer width="100%" height={narrow ? 190 : 260}>
                 <BarChart data={trend} margin={{ top: 8, right: 8, left: -18, bottom: 0 }} barCategoryGap="18%">
                   <CartesianGrid vertical={false} stroke={CHART.grid} />
                   <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} tickLine={false} axisLine={{ stroke: CHART.grid }} interval="preserveStartEnd" minTickGap={14} />
@@ -136,9 +149,15 @@ export default function Dashboard() {
             <ul className="people-list">
               {issues.map((r) => (
                 <li key={r.member_id}>
-                  <span>{r.full_name}</span>
-                  <span className="muted small">{r.check_in_at ? fmtTime(r.check_in_at, tz) : ''}</span>
-                  <StatusBadge status={r.status} minutes={r.late_minutes} />
+                  <Link to={`/attendance?m=${r.member_id}`} className="people-link">
+                    <span>{r.full_name}</span>
+                    <span className="muted small">{r.check_in_at ? fmtTime(r.check_in_at, tz) : ''}{r.check_out_at && !r.check_out_auto ? `–${fmtTime(r.check_out_at, tz)}` : ''}</span>
+                    <span className="disc-chips">
+                      {['late', 'absent', 'not_yet'].includes(r.status) && <StatusBadge status={r.status} minutes={r.late_minutes} />}
+                      {came(r) && r.early_leave_minutes > 0 && !r.check_out_auto && <span className="badge st-absent">{t('dash.left_early', { n: r.early_leave_minutes })}</span>}
+                      {came(r) && r.check_out_auto && <span className="badge st-absent">{t('att.out_none')}</span>}
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -146,6 +165,25 @@ export default function Dashboard() {
         </section>
       </div>
 
+      {simple ? (
+      <section className="panel">
+        <h2>{t('dash.discipline')}</h2>
+        {discipline.length === 0 ? <Empty title={t('dash.all_on_time_month')} /> : (
+          <ul className="people-list disc-list">
+            {discipline.map((r) => (
+              <li key={r.member_id}>
+                <span>{r.full_name}</span>
+                <span className="disc-chips">
+                  {r.late_days > 0 && <span className="badge st-late">{t('dash.d_late', { n: r.late_days, m: r.late_minutes })}</span>}
+                  {r.absent_days > 0 && <span className="badge st-absent">{t('dash.d_absent', { n: r.absent_days })}</span>}
+                  {r.early_minutes > 0 && <span className="badge st-absent">{t('dash.d_early', { m: r.early_minutes })}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      ) : (
       <section className="panel">
         <h2>{t('dash.kpi_month')}</h2>
         {kpiRows.length === 0 ? <Empty title={t('dash.no_data')} /> : (
@@ -165,6 +203,7 @@ export default function Dashboard() {
           </div>
         )}
       </section>
+      )}
     </div>
   )
 }
