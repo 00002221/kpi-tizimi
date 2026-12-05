@@ -700,3 +700,6 @@ button.m-card:active { background: var(--lapis-50); }
 .kpi-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .kpi-w { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--ink-2); }
 .kpi-w input { width: 64px; text-align: right; }
+
+.simple-rule { margin: 14px 0 6px; padding: 12px 14px; border-radius: 12px; background: var(--paper); display: grid; gap: 6px; }
+.simple-rule ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
