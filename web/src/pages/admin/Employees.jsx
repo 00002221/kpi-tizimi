@@ -7,6 +7,7 @@ import { errorText, fmtDate, fmtMoney, hhmm } from '../../lib/utils.js'
 import useMembers from './useMembers.js'
 import { WeekdayPicker } from './Settings.jsx'
 import TimeInput from '../../components/TimeInput.jsx'
+import MoneyInput from '../../components/MoneyInput.jsx'
 
 export function InvitePanel({ compact }) {
   const { t } = useI18n()
@@ -299,7 +300,7 @@ function EditMember({ m, face, onFaceReset, onClose, onSaved }) {
           </select>
         </Field>
         <Field label={`${t('col.salary')} (${company.currency})`} hint={t('emp.salary_hint')}>
-          <input type="number" min="0" step="1000" value={f.base_salary} onChange={set('base_salary')} />
+          <MoneyInput value={f.base_salary} onChange={set('base_salary')} />
         </Field>
       </div>
       <div className="stack" style={{ marginTop: 16 }}>
