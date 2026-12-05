@@ -152,9 +152,11 @@ export default function Dashboard() {
                   <Link to={`/attendance?m=${r.member_id}`} className="people-link">
                     <span>{r.full_name}</span>
                     <span className="muted small">{r.check_in_at ? fmtTime(r.check_in_at, tz) : ''}{r.check_out_at && !r.check_out_auto ? `–${fmtTime(r.check_out_at, tz)}` : ''}</span>
-                    {r.kind === 'early' ? <span className="badge st-absent">{t('dash.left_early', { n: r.early_leave_minutes })}</span>
-                      : r.kind === 'no_out' ? <span className="badge st-absent">{t('att.out_none')}</span>
-                        : <StatusBadge status={r.status} minutes={r.late_minutes} />}
+                    <span className="disc-chips">
+                      {['late', 'absent', 'not_yet'].includes(r.status) && <StatusBadge status={r.status} minutes={r.late_minutes} />}
+                      {came(r) && r.early_leave_minutes > 0 && !r.check_out_auto && <span className="badge st-absent">{t('dash.left_early', { n: r.early_leave_minutes })}</span>}
+                      {came(r) && r.check_out_auto && <span className="badge st-absent">{t('att.out_none')}</span>}
+                    </span>
                   </Link>
                 </li>
               ))}
