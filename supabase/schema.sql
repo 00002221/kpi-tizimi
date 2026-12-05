@@ -909,6 +909,7 @@ begin
   end if;
   return to_jsonb(a);
 end $$;
+revoke execute on function public.admin_set_checkin(uuid, date, time) from anon;
 
 -- Admin xodimga vaqtinchalik parol beradi: eski parol ishlamay qoladi, barcha qurilmalardan chiqariladi,
 -- keyingi kirishda xodim o'z parolini o'rnatadi. Parol faqat shu javobda bir marta ko'rinadi.
