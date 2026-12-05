@@ -6,21 +6,113 @@ import { Alert, Button, Empty, FaceBadge, Field, Modal, PageHeader, Spinner, Sta
 import { exportXlsx } from '../../lib/excel.js'
 import { fromMin, toMin } from '../../components/DayTimeline.jsx'
 import TimeInput from '../../components/TimeInput.jsx'
+import useMembers from './useMembers.js'
 import { cls, errorText, fmtDate, fmtMinutes, fmtTime, todayIn } from '../../lib/utils.js'
 import { MonthPicker, DayPicker } from '../../components/DatePickers.jsx'
 
 export default function Attendance() {
   const { t } = useI18n()
   const [tab, setTab] = useState('daily')
+  const [excused, setExcused] = useState(false)
+  const [version, setVersion] = useState(0) // sababli kunlar saqlangach ro'yxatlar yangilanadi
   return (
     <div className="stack-lg">
-      <PageHeader title={t('nav.attendance')} />
+      <PageHeader title={t('nav.attendance')}>
+        <Button variant="secondary" onClick={() => setExcused(true)}>{t('att.excused_range')}</Button>
+      </PageHeader>
       <Tabs value={tab} onChange={setTab} items={[
         { value: 'daily', label: t('att.daily') },
         { value: 'monthly', label: t('att.monthly') },
       ]} />
-      {tab === 'daily' ? <Daily /> : <Monthly />}
+      {tab === 'daily' ? <Daily key={version} /> : <Monthly key={version} />}
+      {excused && <ExcusedRange onClose={() => setExcused(false)} onSaved={() => { setExcused(false); setVersion((v) => v + 1) }} />}
     </div>
+  )
+}
+
+// Bir necha kunni birdan «Sababli» qilish (kasallik, ta'til). Kelgan kunlarga tegilmaydi.
+function ExcusedRange({ onClose, onSaved }) {
+  const { t } = useI18n()
+  const reasons = { sick: t('att.reason_sick'), vacation: t('att.reason_vacation'), trip: t('att.reason_trip'), other: t('att.reason_other') }
+  const { company, member: me } = useAuth()
+  const toast = useToast()
+  const { members } = useMembers()
+  const today = todayIn(company.timezone)
+  const list = (members || []).filter((m) => m.status === 'active' && m.track_attendance !== false)
+  const [f, setF] = useState({ member: '', from: today, to: today, reason: 'sick', note: '' })
+  const [plan, setPlan] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const from = f.from <= f.to ? f.from : f.to
+  const to = f.from <= f.to ? f.to : f.from
+
+  // Qaysi kunlar o'zgarishini oldindan hisoblash
+  useEffect(() => {
+    if (!f.member) { setPlan(null); return }
+    let alive = true
+    supabase.rpc('attendance_grid', { p_from: from, p_to: to }).then(({ data }) => {
+      if (!alive) return
+      const rows = (data || []).filter((r) => r.member_id === f.member && r.expected)
+      setPlan({
+        change: rows.filter((r) => !['present', 'late'].includes(r.status)),
+        came: rows.filter((r) => ['present', 'late'].includes(r.status)).length,
+      })
+    })
+    return () => { alive = false }
+  }, [f.member, from, to])
+
+  const save = async () => {
+    if (!f.member) return toast(t('att.pick_employee'), 'error')
+    if (!plan?.change.length) return toast(t('att.excused_nothing'), 'error')
+    setBusy(true)
+    const note = [reasons[f.reason], f.note.trim()].filter(Boolean).join(': ')
+    const stamp = { status: 'excused', late_minutes: 0, early_leave_minutes: 0, note, edited_by: me.id, edited_at: new Date().toISOString() }
+    const upd = plan.change.filter((r) => r.attendance_id).map((r) => r.attendance_id)
+    const ins = plan.change.filter((r) => !r.attendance_id)
+      .map((r) => ({ ...stamp, company_id: company.id, member_id: f.member, work_date: r.day }))
+    let error = null
+    if (upd.length) ({ error } = await supabase.from('attendance').update(stamp).in('id', upd))
+    if (!error && ins.length) ({ error } = await supabase.from('attendance').insert(ins))
+    setBusy(false)
+    if (error) return toast(errorText(error, t), 'error')
+    toast(t('att.excused_done', { n: plan.change.length }))
+    onSaved()
+  }
+
+  return (
+    <Modal open onClose={onClose} title={t('att.excused_range')}
+      footer={<>
+        <div className="toolbar-spacer" />
+        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+        <Button onClick={save} loading={busy} disabled={!plan?.change.length}>{t('common.save')}</Button>
+      </>}>
+      <div className="stack">
+        <Field label={t('col.employee')}>
+          <select value={f.member} onChange={(e) => setF({ ...f, member: e.target.value })}>
+            <option value="">{t('att.pick_employee')}</option>
+            {list.map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}
+          </select>
+        </Field>
+        <div className="grid-2-tight">
+          <Field label={t('att.from')}><input type="date" value={f.from} onChange={(e) => e.target.value && setF({ ...f, from: e.target.value })} /></Field>
+          <Field label={t('att.to')}><input type="date" value={f.to} onChange={(e) => e.target.value && setF({ ...f, to: e.target.value })} /></Field>
+        </div>
+        <Field label={t('att.reason')}>
+          <select value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })}>
+            {Object.entries(reasons).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Field>
+        <Field label={t('col.note')}>
+          <input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={t('att.note_ph')} />
+        </Field>
+        {plan && (
+          <Alert kind={plan.change.length ? 'info' : 'warn'}>
+            {plan.change.length ? t('att.excused_plan', { n: plan.change.length }) : t('att.excused_nothing')}
+            {plan.came > 0 && <> {t('att.excused_came', { n: plan.came })}</>}
+          </Alert>
+        )}
+        <p className="muted small" style={{ margin: 0 }}>{t('att.excused_hint')}</p>
+      </div>
+    </Modal>
   )
 }
 
@@ -39,6 +131,7 @@ function Daily() {
   const [edit, setEdit] = useState(null)
   const [photo, setPhoto] = useState(null)
   const [grace, setGrace] = useState({}) // member_id -> kechikish chegarasi (daqiqa)
+  const [filter, setFilter] = useState('all')
 
   useEffect(() => {
     supabase.from('member_schedule').select('member_id, grace_minutes').eq('company_id', company.id)
@@ -62,6 +155,8 @@ function Daily() {
   }, [date, t, company.id])
   useEffect(() => { load() }, [load])
 
+  const shown = useMemo(() => (rows || []).filter((r) => matchFilter(r, filter)), [rows, filter])
+
   const doExport = () => exportXlsx(`davomat-${date}`, [{
     name: date,
     rows: rows.map((r) => ({
@@ -83,16 +178,20 @@ function Daily() {
       <div className="toolbar">
         <DayPicker value={date} max={today} onChange={setDate} />
         <div className="toolbar-spacer" />
-        <Button variant="secondary" onClick={doExport} disabled={!rows?.length}>{t('common.export_excel')}</Button>
+        <Button variant="ghost" size="sm" onClick={doExport} disabled={!rows?.length}>{t('common.export_excel')}</Button>
       </div>
       {error && <Alert kind="error">{error}</Alert>}
       {!rows ? <Spinner /> : rows.length === 0 ? <Empty title={t('att.no_employees')} /> : (
         <>
+        <DaySummary rows={rows} value={filter} onChange={setFilter} />
+        {shown.length === 0 && <p className="muted">{t('att.filter_empty')}</p>}
+        {shown.length > 0 && (
         <section className="panel only-mobile">
           <h2>{t('att.who_when')}</h2>
-          <Arrivals rows={rows} tz={tz} grace={grace} onOpen={(r) => r.status !== 'future' && setEdit(r)} />
+          <Arrivals rows={shown} tz={tz} grace={grace} onOpen={(r) => r.status !== 'future' && setEdit(r)} />
         </section>
-        <div className="table-wrap only-desktop">
+        )}
+        {shown.length > 0 && <div className="table-wrap only-desktop">
           <table className="table">
             <thead>
               <tr>
@@ -102,7 +201,7 @@ function Daily() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {shown.map((r) => (
                 <tr key={r.member_id} className={cls(!r.expected && !r.attendance_id && 'row-dim')}>
                   <td><div className="cell-name">{r.full_name}</div>{r.position && <div className="muted small">{r.position}</div>}</td>
                   <td><StatusBadge status={r.status} minutes={r.late_minutes} />{r.note && <div className="muted small">{r.note}</div>}</td>
@@ -128,12 +227,12 @@ function Daily() {
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}
         </>
       )}
       {edit && (
         <EditRecord
-          row={edit} date={date} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }}
+          row={edit} date={date} grace={grace[edit.member_id]} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }}
           selfie={urls[edit.check_in_selfie]} reference={urls[refs[edit.member_id]]}
         />
       )}
@@ -151,6 +250,39 @@ function Daily() {
         )}
       </Modal>
     </>
+  )
+}
+
+// Kunlik xulosa: raqamni bosish — faqat o'sha xodimlar ko'rinadi
+const came = (r) => r.status === 'present' || r.status === 'late'
+const noCheckout = (r) => came(r) && r.check_out_auto
+function matchFilter(r, f) {
+  if (f === 'all') return true
+  if (f === 'came') return came(r)
+  if (f === 'no_out') return noCheckout(r)
+  if (f === 'early') return came(r) && r.early_leave_minutes > 0
+  return r.status === f
+}
+function DaySummary({ rows, value, onChange }) {
+  const { t } = useI18n()
+  const items = [
+    ['all', t('att.f_all'), rows.length],
+    ['came', t('att.f_came'), rows.filter(came).length],
+    ['late', t('att.f_late'), rows.filter((r) => r.status === 'late').length],
+    ['absent', t('att.f_absent'), rows.filter((r) => r.status === 'absent').length],
+    ['not_yet', t('att.f_not_yet'), rows.filter((r) => r.status === 'not_yet').length],
+    ['excused', t('att.f_excused'), rows.filter((r) => r.status === 'excused').length],
+    ['early', t('att.f_early'), rows.filter((r) => came(r) && r.early_leave_minutes > 0).length],
+    ['no_out', t('att.f_no_out'), rows.filter(noCheckout).length],
+  ].filter(([k, , n]) => k === 'all' || k === 'came' || n > 0 || value === k)
+  return (
+    <div className="day-sum" role="group" aria-label={t('att.summary')}>
+      {items.map(([k, label, n]) => (
+        <button key={k} type="button" className={`day-sum-item sum-${k}`} aria-pressed={value === k} onClick={() => onChange(value === k && k !== 'all' ? 'all' : k)}>
+          <b>{n}</b><span>{label}</span>
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -197,7 +329,14 @@ function Arrivals({ rows, tz, grace = {}, onOpen }) {
         const flagged = r.face_status === 'mismatch' || r.face_status === 'no_face'
         return (
           <button key={r.member_id} className="arr-row" onClick={() => onOpen(r)} aria-label={`${r.full_name}: ${t('status.' + r.status)}${inM != null ? ', ' + fromMin(inM) : ''}`}>
-            <span className="arr-name">{short(r.full_name)}{flagged && <span className="arr-flag" title={t('face.mismatch')}>!</span>}</span>
+            <span className="arr-name">
+              <span className="arr-name-top">{short(r.full_name)}{flagged && <span className="arr-flag" title={t('face.mismatch')}>!</span>}</span>
+              {inM != null && (
+                r.check_out_auto ? <span className="arr-out out-auto">{t('att.out_none')}</span>
+                  : r.check_out_at ? <span className={`arr-out${r.early_leave_minutes > 0 ? ' out-early' : ''}`}>{t('att.out_at', { t: fmtTime(r.check_out_at, tz) })}</span>
+                    : <span className="arr-out">{t('att.out_still')}</span>
+              )}
+            </span>
             {inM != null ? (
               <span className="arr-bar">
                 {grace[r.member_id] > 0 && (
@@ -220,40 +359,57 @@ function Arrivals({ rows, tz, grace = {}, onOpen }) {
   )
 }
 
-function EditRecord({ row, date, onClose, onSaved, selfie, reference }) {
+// Bitta kun yozuvini tahrirlash: avval holat, keyin vaqtlar. Kechikish, erta ketish va ishlangan vaqt
+// vaqtlardan serverda avtomatik hisoblanadi (admin_set_checkin / admin_set_checkout).
+function EditRecord({ row, date, grace, onClose, onSaved, selfie, reference }) {
   const { t } = useI18n()
   const { company, member } = useAuth()
   const toast = useToast()
   const confirm = useConfirm()
-  const initial = ['present', 'late', 'excused', 'absent'].includes(row.status) ? row.status : 'excused'
-  const [f, setF] = useState({
-    status: initial,
-    late_minutes: row.late_minutes || 0,
-    early_leave_minutes: row.early_leave_minutes || 0,
-    note: row.note || '',
-  })
-  const outInitial = row.check_out_at ? fmtTime(row.check_out_at, company.timezone) : ''
+  const tz = company.timezone
+  const startKind = came(row) ? 'came' : ['excused', 'absent'].includes(row.status) ? row.status : 'excused'
+  const [kind, setKind] = useState(startKind)
+  const inInitial = row.check_in_at ? fmtTime(row.check_in_at, tz) : ''
+  const outInitial = row.check_out_at ? fmtTime(row.check_out_at, tz) : ''
+  const [inT, setInT] = useState(inInitial)
   const [out, setOut] = useState(outInitial)
+  const [note, setNote] = useState(row.note || '')
   const [busy, setBusy] = useState(false)
+
+  // Taxminiy kechikish (saqlashda server aniq hisoblaydi)
+  const ws = toMin(row.work_start)
+  const lateNow = kind === 'came' && inT && ws != null && row.expected ? Math.max(0, toMin(inT) - ws) : 0
+  const graceMin = grace ?? 0
+  const preview = kind !== 'came' || !inT ? null
+    : lateNow > graceMin ? t('att.prev_late', { n: lateNow }) : t('att.prev_ontime')
 
   const save = async () => {
     setBusy(true)
-    const payload = {
-      status: f.status,
-      late_minutes: f.status === 'late' ? Number(f.late_minutes) || 0 : 0,
-      early_leave_minutes: Number(f.early_leave_minutes) || 0,
-      note: f.note.trim() || null,
-      edited_by: member.id,
-      edited_at: new Date().toISOString(),
-    }
-    const { error } = row.attendance_id
-      ? await supabase.from('attendance').update(payload).eq('id', row.attendance_id)
-      : await supabase.from('attendance').insert({ ...payload, company_id: company.id, member_id: row.member_id, work_date: date })
-    if (error) { setBusy(false); return toast(errorText(error, t), 'error') }
-    // Ketish vaqti o'zgargan bo'lsa — server ishlangan vaqt va erta ketishni qayta hisoblaydi
-    if (row.attendance_id && row.check_in_at && out !== outInitial) {
-      const r = await supabase.rpc('admin_set_checkout', { p_attendance: row.attendance_id, p_time: out || null })
-      if (r.error) { setBusy(false); return toast(errorText(r.error, t), 'error') }
+    const fail = (error) => { setBusy(false); toast(errorText(error, t), 'error') }
+    let id = row.attendance_id
+    if (kind === 'came') {
+      if (!inT) { setBusy(false); return toast(t('att.need_in'), 'error') }
+      if (out && toMin(out) < toMin(inT)) { setBusy(false); return toast(t('err.CHECKOUT_BEFORE_CHECKIN'), 'error') }
+      if (inT !== inInitial || !came(row)) {
+        const r = await supabase.rpc('admin_set_checkin', { p_member: row.member_id, p_date: date, p_time: inT })
+        if (r.error) return fail(r.error)
+        id = r.data.id
+      }
+      // Ketish vaqti o'zgarmagan bo'lsa, ishlangan vaqtni admin_set_checkin o'zi qayta hisoblaydi («avto» belgisi saqlanadi)
+      if (out !== outInitial) {
+        const r = await supabase.rpc('admin_set_checkout', { p_attendance: id, p_time: out || null })
+        if (r.error) return fail(r.error)
+      }
+      if (note.trim() !== (row.note || '')) {
+        const { error } = await supabase.from('attendance').update({ note: note.trim() || null }).eq('id', id)
+        if (error) return fail(error)
+      }
+    } else {
+      const payload = { status: kind, late_minutes: 0, early_leave_minutes: 0, note: note.trim() || null, edited_by: member.id, edited_at: new Date().toISOString() }
+      const { error } = id
+        ? await supabase.from('attendance').update(payload).eq('id', id)
+        : await supabase.from('attendance').insert({ ...payload, company_id: company.id, member_id: row.member_id, work_date: date })
+      if (error) return fail(error)
     }
     setBusy(false)
     toast(t('common.saved'))
@@ -282,40 +438,47 @@ function EditRecord({ row, date, onClose, onSaved, selfie, reference }) {
       }
     >
       <div className="stack">
+        <div className="seg seg-wide" role="group" aria-label={t('col.status')}>
+          {[['came', t('att.kind_came')], ['excused', t('att.kind_excused')], ['absent', t('att.kind_absent')]].map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{label}</button>
+          ))}
+        </div>
+
+        {kind === 'came' && (
+          <>
+            {row.check_out_auto && out === outInitial && <Alert kind="warn">{t('att.auto_out_hint')}</Alert>}
+            <div className="grid-2-tight">
+              <Field label={t('att.checkin_time')}>
+                <TimeInput value={inT} onChange={setInT} allowEmpty style={{ width: '100%' }} />
+              </Field>
+              <Field label={t('att.checkout_time')}>
+                <TimeInput allowEmpty value={out} onChange={setOut} style={{ width: '100%' }} />
+              </Field>
+            </div>
+            <p className="muted small" style={{ margin: 0 }}>
+              {preview && <b className={lateNow > graceMin ? 'text-late' : ''}>{preview}. </b>}
+              {t('att.auto_calc', { s: row.work_start ? fromMin(ws) : '—', e: row.work_end ? fromMin(toMin(row.work_end)) : '—' })}
+            </p>
+          </>
+        )}
+        {kind === 'excused' && <p className="muted small" style={{ margin: 0 }}>{t('att.excused_hint')}</p>}
+        {kind === 'absent' && <p className="muted small" style={{ margin: 0 }}>{t('att.absent_hint')}</p>}
+
+        <Field label={t('col.note')}>
+          <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('att.note_ph')} />
+        </Field>
+
         {selfie && (
           reference ? (
             <div className="stack">
               <div className="face-compare">
                 <figure><img src={reference} alt="" /><figcaption>{t('face.reference')}</figcaption></figure>
-                <figure><img src={selfie} alt="" /><figcaption>{t('face.checkin_photo')}, {fmtTime(row.check_in_at, company.timezone)}</figcaption></figure>
+                <figure><img src={selfie} alt="" /><figcaption>{t('face.checkin_photo')}, {fmtTime(row.check_in_at, tz)}</figcaption></figure>
               </div>
               <div><FaceBadge status={row.face_status} distance={row.face_distance} /></div>
             </div>
           ) : <img src={selfie} alt="" className="photo-full" style={{ maxHeight: 260, objectFit: 'cover' }} />
         )}
-        {row.check_out_auto && <Alert kind="warn">{t('att.auto_out_hint')}</Alert>}
-        {row.check_in_at && (
-          <Field label={t('att.checkout_time')} hint={t('att.checkout_time_hint')}>
-            <TimeInput allowEmpty value={out} onChange={setOut} style={{ width: 110 }} />
-          </Field>
-        )}
-        <Field label={t('col.status')}>
-          <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
-            {['present', 'late', 'excused', 'absent'].map((s) => <option key={s} value={s}>{t('status.' + s)}</option>)}
-          </select>
-        </Field>
-        {f.status === 'excused' && <p className="muted small">{t('att.excused_hint')}</p>}
-        <div className="grid-2-tight">
-          <Field label={t('col.late_min')}>
-            <input type="number" min="0" disabled={f.status !== 'late'} value={f.late_minutes} onChange={(e) => setF({ ...f, late_minutes: e.target.value })} />
-          </Field>
-          <Field label={t('col.early_min')}>
-            <input type="number" min="0" value={f.early_leave_minutes} onChange={(e) => setF({ ...f, early_leave_minutes: e.target.value })} />
-          </Field>
-        </div>
-        <Field label={t('col.note')}>
-          <textarea rows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={t('att.note_ph')} />
-        </Field>
       </div>
     </Modal>
   )
@@ -329,6 +492,29 @@ function Monthly() {
   const [month, setMonth] = useState(todayIn(company.timezone).slice(0, 7))
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
+  const [edit, setEdit] = useState(null) // { row, date, selfie }
+  const [reload, setReload] = useState(0)
+  const [grace, setGrace] = useState({})
+
+  useEffect(() => {
+    supabase.from('member_schedule').select('member_id, grace_minutes').eq('company_id', company.id)
+      .then(({ data }) => setGrace(Object.fromEntries((data || []).map((g) => [g.member_id, g.grace_minutes || 0]))))
+  }, [company.id])
+
+  // Kunni bosganda: o'sha kun yozuvini olib, tahrirlash oynasini ochish
+  const openDay = async (memberId, day) => {
+    const date = `${month}-${String(day).padStart(2, '0')}`
+    const { data: rows, error } = await supabase.rpc('attendance_grid', { p_from: date, p_to: date })
+    if (error) return setError(errorText(error, t))
+    const row = (rows || []).find((r) => r.member_id === memberId)
+    if (!row || row.status === 'future') return
+    let selfie = null
+    if (row.check_in_selfie) {
+      const { data: sg } = await supabase.storage.from('selfies').createSignedUrl(row.check_in_selfie, 3600)
+      selfie = sg?.signedUrl || null
+    }
+    setEdit({ row, date, selfie })
+  }
 
   useEffect(() => {
     let alive = true
@@ -345,7 +531,7 @@ function Monthly() {
       setData({ matrix: mx.data || [], byId })
     })
     return () => { alive = false }
-  }, [month, t])
+  }, [month, t, reload])
 
   const days = useMemo(() => data?.matrix[0]?.days.map((x) => x.d) || [], [data])
 
@@ -373,13 +559,18 @@ function Monthly() {
       <div className="toolbar">
         <MonthPicker value={month} onChange={setMonth} />
         <div className="toolbar-spacer" />
-        <Button variant="secondary" onClick={doExport} disabled={!data?.matrix.length}>{t('common.export_excel')}</Button>
+        <Button variant="ghost" size="sm" onClick={doExport} disabled={!data?.matrix.length}>{t('common.export_excel')}</Button>
       </div>
       {error && <Alert kind="error">{error}</Alert>}
       {!data ? <Spinner /> : data.matrix.length === 0 ? <Empty title={t('att.no_employees')} /> : (
         <>
-          <p className="muted small only-mobile" style={{ margin: '0 0 -6px' }}>{t('att.scroll_hint')}</p>
-          <div className="table-wrap" tabIndex={0} role="region" aria-label={t('att.monthly')}>
+          <div className="m-list only-mobile">
+            {data.matrix.map((m) => (
+              <MonthCard key={m.member_id} m={m} r={data.byId[m.member_id] || {}} month={month} onOpen={(d) => openDay(m.member_id, d)} />
+            ))}
+          </div>
+          <p className="muted small only-desktop" style={{ margin: '0 0 -6px' }}>{t('att.click_hint')}</p>
+          <div className="table-wrap only-desktop" tabIndex={0} role="region" aria-label={t('att.monthly')}>
             <table className="table matrix">
               <thead>
                 <tr>
@@ -400,7 +591,8 @@ function Monthly() {
                       <td className="num">{r.absent_days ?? '—'}</td>
                       <td className="num mx-sep">{r.late_minutes ?? '—'}</td>
                       {m.days.map((x) => (
-                        <td key={x.d} className={cls('mx-cell', `st-${x.s}`)} title={`${x.d}: ${t('status.' + x.s)}${x.s === 'late' ? ` (${x.l} min)` : ''}`}>
+                        <td key={x.d} className={cls('mx-cell', `st-${x.s}`, x.s !== 'future' && 'mx-click')} title={`${x.d}: ${t('status.' + x.s)}${x.s === 'late' ? ` (${x.l} min)` : ''}`}
+                          onClick={() => x.s !== 'future' && openDay(m.member_id, x.d)}>
                           {x.s === 'late' ? x.l : CELL[x.s]}
                         </td>
                       ))}
@@ -419,6 +611,48 @@ function Monthly() {
           </div>
         </>
       )}
+      {edit && (
+        <EditRecord row={edit.row} date={edit.date} grace={grace[edit.row.member_id]} selfie={edit.selfie}
+          onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setReload((v) => v + 1) }} />
+      )}
     </>
+  )
+}
+
+// Telefonda: har bir xodim uchun oy kalendari (kunni bosib tahrirlash)
+function MonthCard({ m, r, month, onOpen }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const lead = (new Date(`${month}-01T00:00:00`).getDay() + 6) % 7
+  const weekdays = t('cal.weekdays').split(',')
+  return (
+    <div className="m-card m-card-col month-card">
+      <button type="button" className="month-card-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="m-card-title">{m.full_name}</span>
+        <span className="month-card-toggle">{open ? t('att.cal_hide') : t('att.cal_show')}</span>
+      </button>
+      <div className="m-card-facts">
+        <span>{t('rep.on_time_s')} <b>{r.on_time_days ?? 0}</b></span>
+        <span>{t('rep.late_s')} <b className={r.late_days ? 'text-late' : ''}>{r.late_days ?? 0}</b></span>
+        <span>{t('rep.absent_s')} <b className={r.absent_days ? 'text-danger' : ''}>{r.absent_days ?? 0}</b></span>
+        {r.excused_days > 0 && <span>{t('rep.excused')} <b>{r.excused_days}</b></span>}
+      </div>
+      {!open && (
+        <button type="button" className="day-strip" onClick={() => setOpen(true)} aria-label={t('att.cal_show')}>
+          {m.days.map((x) => <i key={x.d} className={cls('strip-cell', `st-${x.s}`)} />)}
+        </button>
+      )}
+      {open && <div className="mini-cal">
+        {weekdays.map((w) => <span key={w} className="mini-wd">{w}</span>)}
+        {Array.from({ length: lead }).map((_, i) => <span key={'e' + i} />)}
+        {m.days.map((x) => (
+          <button key={x.d} type="button" className={cls('mini-day', `st-${x.s}`)} disabled={x.s === 'future'}
+            onClick={() => onOpen(x.d)} aria-label={`${x.d}: ${t('status.' + x.s)}`}>
+            <span>{x.d}</span>
+            {x.s === 'late' && <small>{x.l}'</small>}
+          </button>
+        ))}
+      </div>}
+    </div>
   )
 }

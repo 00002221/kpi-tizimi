@@ -863,6 +863,54 @@ begin
   return to_jsonb(a);
 end $$;
 
+-- Admin kelish vaqtini tuzatadi: holat (vaqtida/kech) va kechikish daqiqalari jadval bo'yicha qayta hisoblanadi,
+-- ketish vaqti bo'lsa ishlangan vaqt ham qayta hisoblanadi. Yozuv yo'q bo'lsa yaratiladi.
+create or replace function public.admin_set_checkin(p_member uuid, p_date date, p_time time)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  a attendance; c companies; s member_schedule; m members;
+  v_in timestamptz; v_late int := 0; v_status text := 'present'; v_out time;
+begin
+  if not is_admin() then raise exception 'FORBIDDEN'; end if;
+  select * into m from members where id = p_member and company_id = my_company_id();
+  if m.id is null then raise exception 'NOT_FOUND'; end if;
+  if p_time is null then raise exception 'BAD_TIME'; end if;
+  select * into c from companies where id = m.company_id;
+  select * into s from member_schedule where member_id = m.id;
+  v_in := (p_date + p_time) at time zone c.timezone;
+
+  if extract(isodow from p_date)::int = any(s.work_days)
+     and not exists (select 1 from holidays where company_id = c.id and day = p_date) then
+    v_late := greatest(0, floor(extract(epoch from (p_time - s.work_start)) / 60))::int;
+    if v_late > s.grace_minutes then v_status := 'late'; else v_late := 0; end if;
+  end if;
+
+  select * into a from attendance where member_id = m.id and work_date = p_date for update;
+  if a.id is not null and a.check_out_at is not null and a.check_out_at < v_in then
+    raise exception 'CHECKOUT_BEFORE_CHECKIN';
+  end if;
+  if a.id is null then
+    insert into attendance (company_id, member_id, work_date, status, check_in_at, late_minutes, edited_by, edited_at)
+    values (c.id, m.id, p_date, v_status, v_in, v_late, my_member_id(), now())
+    returning * into a;
+  else
+    update attendance set status = v_status, check_in_at = v_in, late_minutes = v_late,
+           edited_by = my_member_id(), edited_at = now()
+     where id = a.id returning * into a;
+  end if;
+
+  -- Ketish vaqti bor bo'lsa: ishlangan vaqt va erta ketish qayta hisoblanadi (avto belgisi saqlanadi)
+  if a.check_out_at is not null then
+    v_out := (a.check_out_at at time zone c.timezone)::time;
+    declare v_auto boolean := a.check_out_auto; begin
+      a := jsonb_populate_record(null::attendance, admin_set_checkout(a.id, v_out));
+      if v_auto then update attendance set check_out_auto = true, early_leave_minutes = 0 where id = a.id returning * into a; end if;
+    end;
+  end if;
+  return to_jsonb(a);
+end $$;
+revoke execute on function public.admin_set_checkin(uuid, date, time) from anon;
+
 -- Admin xodimga vaqtinchalik parol beradi: eski parol ishlamay qoladi, barcha qurilmalardan chiqariladi,
 -- keyingi kirishda xodim o'z parolini o'rnatadi. Parol faqat shu javobda bir marta ko'rinadi.
 create or replace function public.admin_reset_password(p_member uuid) returns text
