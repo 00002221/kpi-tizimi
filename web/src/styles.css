@@ -665,18 +665,6 @@ button.m-card:active { background: var(--lapis-50); }
 .face-status.is-ok { color: var(--firuza-700); }
 .face-status.is-bad { color: #8A5A00; }
 
-/* Jarimalar: daqiqa jarimasi guruhlari va misol jadvali */
-.fine-group { display: grid; gap: 12px; padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--line); }
-.fine-group h3 { margin: 0; font-size: 15px; }
-.fine-example { margin-top: 16px; padding: 14px; border-radius: 12px; background: var(--paper); display: grid; gap: 8px; }
-.fine-example p { margin: 0; }
-.fine-example .table { background: transparent; }
-.fine-example .table th, .fine-example .table td { white-space: nowrap; }
-.fine-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
-.fine-table th { font-size: 12.5px; font-weight: 600; color: var(--muted); text-align: right; padding: 6px 4px; }
-.fine-table td { text-align: right; padding: 8px 4px; border-top: 1px solid var(--line); }
-.fine-table th:first-child, .fine-table td:first-child { text-align: left; padding-left: 0; }
-.fine-table td.minus { color: var(--pom-ink); }
 .late-strip { margin-top: 8px; padding: 7px 10px; border-radius: 10px; background: var(--saffron-50); color: var(--saffron-ink); font-size: 13.5px; font-weight: 600; }
 .late-chip { display: inline-block; margin-top: 4px; padding: 1px 8px; font-size: 12.5px; border-radius: 99px; background: var(--saffron-50); color: var(--saffron-ink); font-weight: 600; white-space: nowrap; }
 .text-late { color: var(--saffron-ink); }
@@ -706,3 +694,32 @@ button.m-card:active { background: var(--lapis-50); }
 .legend-sw.is-early { position: relative; }
 .legend-sw.is-early::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--pom); }
 .legend-sw.is-auto { outline: 2px dashed var(--pom); outline-offset: -2px; }
+
+/* Oylik qoidalari: hodisa bo'yicha bitta tanlov */
+.choices { display: grid; gap: 8px; margin-top: 10px; }
+.choice { border: 1.5px solid var(--line); border-radius: 12px; background: #fff; }
+.choice.on { border-color: var(--ink); background: var(--paper); }
+.choice-row, .check-row { display: flex; gap: 10px; align-items: flex-start; padding: 12px; cursor: pointer; }
+.choice-row input, .check-row input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--ink); flex: none; }
+.choice-label { display: block; font-weight: 600; }
+.choice-hint { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; font-weight: 400; }
+.choice-body { padding: 0 12px 12px 40px; }
+.check-row { padding: 12px 0 0; }
+.kpi-parts { display: grid; gap: 8px; margin-top: 6px; }
+.kpi-part { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1.5px solid var(--line); border-radius: 12px; padding: 0 12px 12px; }
+.kpi-part.on { border-color: var(--ink); background: var(--paper); }
+.kpi-w { display: flex; align-items: center; gap: 4px; padding-top: 12px; white-space: nowrap; }
+.kpi-w input { width: 70px; text-align: right; }
+
+/* Oy misoli */
+.month-ex { border: 2px solid var(--ink); }
+.ex-inputs { display: grid; gap: 10px; margin: 12px 0 14px; }
+.ex-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ex-line > b { flex-basis: 100%; }
+.ex-line > b { font-weight: 600; }
+.ex-line input { width: 60px; text-align: center; padding-left: 4px; padding-right: 4px; }
+.ex-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ex-table td { padding: 8px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.ex-table td:last-child { text-align: right; white-space: nowrap; padding-left: 10px; }
+.ex-table tr.minus td:last-child { color: var(--pom-ink); }
+.ex-table tr.total td { font-weight: 800; font-size: 18px; border-top: 2px solid var(--ink); }
