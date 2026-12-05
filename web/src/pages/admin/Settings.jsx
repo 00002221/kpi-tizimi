@@ -8,6 +8,7 @@ import TimeInput from '../../components/TimeInput.jsx'
 import DayTimeline from '../../components/DayTimeline.jsx'
 import LocationFinder from '../../components/LocationFinder.jsx'
 import { validLatLng } from '../../lib/geo.js'
+import MoneyInput from '../../components/MoneyInput.jsx'
 
 const MapPicker = lazy(() => import('../../components/MapPicker.jsx'))
 
@@ -244,7 +245,7 @@ export default function Settings() {
       <section className="panel">
         <h2>{t('set.fines')}</h2>
         <div className="form-grid">
-          <Field label={t('set.late_per_case', { cur: f.currency })}><input type="number" min="0" step="1000" value={f.late_fine_per_case} onChange={set('late_fine_per_case')} /></Field>
+          <Field label={t('set.late_per_case', { cur: f.currency })}><MoneyInput value={f.late_fine_per_case} onChange={set('late_fine_per_case')} /></Field>
         </div>
 
         <div className="fine-group">
@@ -252,7 +253,7 @@ export default function Settings() {
           <Toggle checked={f.late_fine_from_salary} onChange={(v) => setV('late_fine_from_salary', v)}
             label={t('set.from_salary')} hint={t('set.from_salary_hint')} />
           {!f.late_fine_from_salary && (
-            <Field label={t('set.late_per_min', { cur: f.currency })}><input type="number" min="0" step="100" value={f.late_fine_per_minute} onChange={set('late_fine_per_minute')} /></Field>
+            <Field label={t('set.late_per_min', { cur: f.currency })}><MoneyInput value={f.late_fine_per_minute} onChange={set('late_fine_per_minute')} /></Field>
           )}
           <Toggle checked={f.late_fine_after_grace} onChange={(v) => setV('late_fine_after_grace', v)}
             label={t('set.after_grace', { n: Number(f.grace_minutes) || 0 })}
@@ -264,7 +265,7 @@ export default function Settings() {
           <Toggle checked={f.early_fine_from_salary} onChange={(v) => setV('early_fine_from_salary', v)}
             label={t('set.from_salary')} hint={t('set.from_salary_hint')} />
           {!f.early_fine_from_salary && (
-            <Field label={t('set.early_per_min', { cur: f.currency })}><input type="number" min="0" step="100" value={f.early_fine_per_minute} onChange={set('early_fine_per_minute')} /></Field>
+            <Field label={t('set.early_per_min', { cur: f.currency })}><MoneyInput value={f.early_fine_per_minute} onChange={set('early_fine_per_minute')} /></Field>
           )}
         </div>
 
