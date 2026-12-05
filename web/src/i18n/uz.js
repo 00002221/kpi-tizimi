@@ -245,6 +245,8 @@ export default {
   'att.auto_calc': "Ish vaqti {s}–{e}. Kechikish, erta ketish va ishlagan vaqt kiritilgan vaqtlardan avtomatik hisoblanadi.",
   'att.absent_hint': "Kelmagan kun oylik qoidalariga ko'ra ushlanadi.",
   'att.click_hint': "Kunni bosib, o'sha kun yozuvini tahrirlash mumkin.",
+  'att.cal_show': "Kalendar ▾",
+  'att.cal_hide': "Yopish ▴",
   'att.daily': 'Kunlik',
   'att.monthly': 'Oylik',
   'att.no_employees': "Faol xodimlar yo'q",

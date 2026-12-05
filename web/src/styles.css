@@ -728,3 +728,13 @@ button.m-card:active { background: var(--lapis-50); }
 .mini-day { aspect-ratio: 1; border-radius: 8px; border: 0; font: inherit; font-size: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; cursor: pointer; padding: 0; }
 .mini-day small { font-size: 9.5px; font-weight: 700; }
 .mini-day:disabled { cursor: default; opacity: .45; }
+
+.month-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.month-card-toggle { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.day-strip { display: flex; gap: 2px; width: 100%; border: 0; background: none; padding: 0; cursor: pointer; }
+.strip-cell { flex: 1; height: 18px; border-radius: 3px; }
+.strip-cell.st-off, .strip-cell.st-future { background: #F1F2F6; }
+.strip-cell.st-present { background: #BFE3D3; }
+.strip-cell.st-late { background: var(--saffron); }
+.strip-cell.st-absent { background: var(--pom); }
+.strip-cell.st-excused { background: #B9AEF0; }

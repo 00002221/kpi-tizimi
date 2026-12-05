@@ -622,20 +622,27 @@ function Monthly() {
 // Telefonda: har bir xodim uchun oy kalendari (kunni bosib tahrirlash)
 function MonthCard({ m, r, month, onOpen }) {
   const { t } = useI18n()
+  const [open, setOpen] = useState(false)
   const lead = (new Date(`${month}-01T00:00:00`).getDay() + 6) % 7
   const weekdays = t('cal.weekdays').split(',')
   return (
     <div className="m-card m-card-col month-card">
-      <div className="m-card-row">
-        <div className="m-card-title">{m.full_name}</div>
-      </div>
+      <button type="button" className="month-card-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="m-card-title">{m.full_name}</span>
+        <span className="month-card-toggle">{open ? t('att.cal_hide') : t('att.cal_show')}</span>
+      </button>
       <div className="m-card-facts">
         <span>{t('rep.on_time_s')} <b>{r.on_time_days ?? 0}</b></span>
         <span>{t('rep.late_s')} <b className={r.late_days ? 'text-late' : ''}>{r.late_days ?? 0}</b></span>
         <span>{t('rep.absent_s')} <b className={r.absent_days ? 'text-danger' : ''}>{r.absent_days ?? 0}</b></span>
         {r.excused_days > 0 && <span>{t('rep.excused')} <b>{r.excused_days}</b></span>}
       </div>
-      <div className="mini-cal">
+      {!open && (
+        <button type="button" className="day-strip" onClick={() => setOpen(true)} aria-label={t('att.cal_show')}>
+          {m.days.map((x) => <i key={x.d} className={cls('strip-cell', `st-${x.s}`)} />)}
+        </button>
+      )}
+      {open && <div className="mini-cal">
         {weekdays.map((w) => <span key={w} className="mini-wd">{w}</span>)}
         {Array.from({ length: lead }).map((_, i) => <span key={'e' + i} />)}
         {m.days.map((x) => (
@@ -645,7 +652,7 @@ function MonthCard({ m, r, month, onOpen }) {
             {x.s === 'late' && <small>{x.l}'</small>}
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   )
 }

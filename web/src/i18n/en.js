@@ -235,6 +235,8 @@ export default {
   'att.auto_calc': "Work hours {s}–{e}. Lateness, leaving early and time worked are calculated from the times entered.",
   'att.absent_hint': "An absent day is deducted according to the pay rules.",
   'att.click_hint': "Click a day to edit that day's record.",
+  'att.cal_show': "Calendar ▾",
+  'att.cal_hide': "Hide ▴",
   'att.daily': 'Daily',
   'att.monthly': 'Monthly',
   'att.no_employees': 'No active employees',
