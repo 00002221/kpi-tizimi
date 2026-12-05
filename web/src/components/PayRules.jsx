@@ -1,6 +1,4 @@
-import { useState } from 'react'
 import { useI18n } from '../i18n/index.jsx'
-import { fmtNum } from '../lib/utils.js'
 import { Field, Toggle } from './ui.jsx'
 import MoneyInput from './MoneyInput.jsx'
 
@@ -72,8 +70,7 @@ export default function PayRules({ f, setF }) {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   const cur = f.currency || 'UZS'
   const grace = n(f.grace_minutes)
-  const { days, day } = monthDays(f)
-  const priceDays = f.minute_price_days === '' ? days : n(f.minute_price_days)
+  const { days } = monthDays(f)
   const usesSalaryMinute = f.late_mode === 'min_salary' || f.early_mode === 'min_salary'
   const lateByMinute = f.late_mode === 'min_salary' || f.late_mode === 'min_fixed'
 
@@ -184,68 +181,6 @@ export default function PayRules({ f, setF }) {
         {kpiOn > 1 && <p className={wSum === 100 ? 'muted small' : 'text-danger small'}>{t('set.weights_sum', { n: wSum })}</p>}
       </section>
 
-      <MonthExample f={f} days={days} day={day} priceDays={priceDays} />
     </>
-  )
-}
-
-// Bitta xodim uchun butun oy hisobi (month_report bilan bir xil formula)
-function MonthExample({ f, days, day, priceDays }) {
-  const { t } = useI18n()
-  const cur = f.currency || 'UZS'
-  const [s, setS] = useState({ salary: 3500000, absent: 1, lateN: 2, lateMin: 25, earlyN: 1, earlyMin: 40 })
-  const up = (k) => (e) => setS((x) => ({ ...x, [k]: e.target.value }))
-  const db = payRulesToDb(f)
-  const salary = n(s.salary), absent = Math.min(n(s.absent), days), lateN = Math.min(n(s.lateN), days - absent)
-  const grace = n(f.grace_minutes)
-  const lateMinEach = Math.max(n(s.lateMin), grace + 1)
-  const price = priceDays && day ? salary / (priceDays * day) : 0
-  const share = n(f.kpi_salary_share) / 100
-  const fixed = salary * (1 - share), kpiBase = salary * share
-  const att = days ? (days - absent - lateN + lateN * db.late_day_credit) / days * 100 : 0
-  const parts = [[db.w_attendance, att], [db.w_tasks, 100], [db.w_rating, 100]].filter(([w]) => w > 0)
-  const wTot = parts.reduce((a, [w]) => a + w, 0)
-  const kpi = wTot ? parts.reduce((a, [w, v]) => a + w * v, 0) / wTot : 0
-  const mKpi = kpiBase * kpi / 100
-  const mAbs = db.deduct_absent_days && days ? fixed * absent / days : 0
-  const finedLate = lateN * (db.late_fine_after_grace ? lateMinEach - grace : lateMinEach)
-  const lateRate = db.late_fine_from_salary ? price : db.late_fine_per_minute
-  const mLate = lateN * db.late_fine_per_case + finedLate * lateRate
-  const earlyTotal = n(s.earlyN) * n(s.earlyMin)
-  const earlyRate = db.early_fine_from_salary ? price : db.early_fine_per_minute
-  const mEarly = earlyTotal * earlyRate
-  const total = Math.max(0, Math.round(fixed) + Math.round(mKpi) - Math.round(mAbs) - Math.round(mLate) - Math.round(mEarly))
-  const lostKpi = kpiBase - mKpi
-  const money = (v) => fmtNum(Math.round(v)).replace(/\s/g, '\u00a0')
-  const Num = ({ k, max }) => <input type="number" min="0" max={max} value={s[k]} onChange={up(k)} />
-
-  return (
-    <details className="panel month-ex">
-      <summary>
-        <h2>{t('pr.ex_h')}</h2>
-        <span className="muted small">{t('pr.ex_summary', { a: money(salary), b: money(total) })}</span>
-      </summary>
-      <p className="muted small">{t('pr.ex_intro', { days, h: fmtNum(day / 60, day % 60 ? 1 : 0) })}</p>
-      <div className="ex-grid">
-        <Field label={t('pr.ex_salary', { cur })}><MoneyInput value={s.salary} onChange={up('salary')} /></Field>
-        <Field label={t('pr.ex_absent')}><Num k="absent" max={days} /></Field>
-        <Field label={t('pr.ex_late_n')}><Num k="lateN" max={days} /></Field>
-        <Field label={t('pr.ex_late_min')}><Num k="lateMin" /></Field>
-        <Field label={t('pr.ex_early_n')}><Num k="earlyN" max={days} /></Field>
-        <Field label={t('pr.ex_early_min')}><Num k="earlyMin" /></Field>
-      </div>
-      <table className="salary-table">
-        <tbody>
-          <tr><td>{t('pay.fixed_part')}</td><td>{money(fixed)}</td></tr>
-          <tr><td>{t('pr.ex_kpi_part', { k: fmtNum(kpi, 1) })}</td><td>{money(mKpi)}</td></tr>
-          {mAbs >= 1 && <tr className="minus"><td>{t('pr.ex_abs_line', { n: absent })}</td><td>−{money(mAbs)}</td></tr>}
-          {mLate >= 1 && <tr className="minus"><td>{t('pr.ex_late_line')}{lateRate > 0 && <small className="muted"> ({t('pay.min_x', { n: finedLate, p: money(lateRate) })})</small>}</td><td>−{money(mLate)}</td></tr>}
-          {mEarly >= 1 && <tr className="minus"><td>{t('pr.ex_early_line')}<small className="muted"> ({t('pay.min_x', { n: earlyTotal, p: money(earlyRate) })})</small></td><td>−{money(mEarly)}</td></tr>}
-          <tr className="total"><td>{t('pay.total')}</td><td>{money(total)} {cur}</td></tr>
-        </tbody>
-      </table>
-      <p className="muted small">{t('pr.ex_notes', { v: money(salary - total), k: money(lostKpi), p: fmtNum(price, 1), d: priceDays })}</p>
-      {(db.w_tasks > 0 || db.w_rating > 0) && <p className="muted small">{t('pr.ex_assume')}</p>}
-    </details>
   )
 }

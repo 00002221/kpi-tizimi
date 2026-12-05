@@ -700,10 +700,3 @@ button.m-card:active { background: var(--lapis-50); }
 .kpi-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .kpi-w { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--ink-2); }
 .kpi-w input { width: 64px; text-align: right; }
-.month-ex summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
-.month-ex summary::-webkit-details-marker { display: none; }
-.month-ex summary h2 { margin: 0; }
-.month-ex summary h2::after { content: ' ▾'; font-size: 13px; color: var(--muted); }
-.month-ex[open] summary h2::after { content: ' ▴'; }
-.month-ex[open] summary { margin-bottom: 10px; }
-.ex-grid { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 12px; margin: 12px 0 8px; max-width: 520px; }
