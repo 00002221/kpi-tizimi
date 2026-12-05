@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useI18n } from '../i18n/index.jsx'
 import { fmtNum } from '../lib/utils.js'
-import { Field } from './ui.jsx'
+import { Field, Toggle } from './ui.jsx'
 import MoneyInput from './MoneyInput.jsx'
 
 // Oylik qoidalari: har bir hodisa (kechikish, erta ketish, kelmagan kun) uchun bitta tanlov,
@@ -67,22 +67,6 @@ function monthDays(f) {
   return { days, day: Math.max(0, day) }
 }
 
-function Choice({ name, value, current, onPick, label, hint, children }) {
-  const on = current === value
-  return (
-    <div className={`choice${on ? ' on' : ''}`}>
-      <label className="choice-row">
-        <input type="radio" name={name} checked={on} onChange={() => onPick(value)} />
-        <span>
-          <span className="choice-label">{label}</span>
-          {hint && <span className="choice-hint">{hint}</span>}
-        </span>
-      </label>
-      {on && children && <div className="choice-body">{children}</div>}
-    </div>
-  )
-}
-
 export default function PayRules({ f, setF }) {
   const { t } = useI18n()
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
@@ -91,6 +75,7 @@ export default function PayRules({ f, setF }) {
   const { days, day } = monthDays(f)
   const priceDays = f.minute_price_days === '' ? days : n(f.minute_price_days)
   const usesSalaryMinute = f.late_mode === 'min_salary' || f.early_mode === 'min_salary'
+  const lateByMinute = f.late_mode === 'min_salary' || f.late_mode === 'min_fixed'
 
   const toggleKpi = (k, on) => setF((x) => {
     const y = { ...x, [k]: on }
@@ -98,103 +83,100 @@ export default function PayRules({ f, setF }) {
     if (list.length === 1) y[list[0][1]] = 100
     if (on && list.length > 1) {
       const wk = { use_attendance: 'w_attendance', use_tasks: 'w_tasks', use_rating: 'w_rating' }[k]
-      const others = list.filter(([u]) => u !== k).reduce((s, [, w]) => s + n(y[w]), 0)
+      const others = list.filter(([u]) => u !== k).reduce((sum, [, w]) => sum + n(y[w]), 0)
       y[wk] = Math.max(0, 100 - others)
     }
-    if (!on && y.late_mode === 'kpi' && k === 'use_attendance') y.late_mode = 'none'
+    if (!on && k === 'use_attendance' && y.late_mode === 'kpi') y.late_mode = 'none'
     return y
   })
   const kpiOn = [f.use_attendance, f.use_tasks, f.use_rating].filter(Boolean).length
   const wSum = weightSum(f)
 
-  const priceNote = usesSalaryMinute && (
-    <div>
-      <Field label={t('pr.price_days')} hint={t('pr.price_days_hint', { a: days, b: 22 })}>
-        <select value={f.minute_price_days} onChange={(e) => set('minute_price_days', e.target.value)}>
-          <option value="">{t('pr.price_days_real', { n: days })}</option>
-          {[22, 24, 26].map((d) => <option key={d} value={d}>{t('pr.price_days_fixed', { n: d })}</option>)}
-        </select>
-      </Field>
-    </div>
-  )
+  const lateHint = {
+    min_salary: t('pr.h_min_salary'), min_fixed: t('pr.h_min_fixed'), case: t('pr.h_case'),
+    kpi: t('pr.h_kpi'), none: t('pr.h_none'),
+  }[f.late_mode]
+  const earlyHint = { min_salary: t('pr.h_min_salary'), min_fixed: t('pr.h_min_fixed'), none: t('pr.h_none') }[f.early_mode]
+  const absentHint = f.absent_mode === 'day' ? t('pr.h_absent_day') : t('pr.h_absent_kpi')
+  const parts = [
+    ['use_attendance', 'w_attendance', t('kpi.attendance'), t('pr.part_att')],
+    ['use_tasks', 'w_tasks', t('kpi.tasks'), t('pr.part_tasks')],
+    ['use_rating', 'w_rating', t('kpi.rating'), t('pr.part_rating')],
+  ]
 
   return (
     <>
-      <section className="panel pay-rules">
-        <h2>{t('pr.late_h')}</h2>
-        <p className="muted small">{t('pr.late_intro', { g: grace })}</p>
-        <div className="choices">
-          <Choice name="late" value="min_salary" current={f.late_mode} onPick={(v) => set('late_mode', v)}
-            label={t('pr.min_salary')} hint={t('pr.min_salary_hint')} />
-          <Choice name="late" value="min_fixed" current={f.late_mode} onPick={(v) => set('late_mode', v)} label={t('pr.min_fixed')}>
+      <section className="panel">
+        <h2>{t('pr.rules_h')}</h2>
+        <p className="muted small" style={{ marginTop: -4, marginBottom: 14 }}>{t('pr.grace_note', { g: grace })}</p>
+        <div className="form-grid">
+          <Field label={t('pr.late_lbl')} hint={lateHint}>
+            <select value={f.late_mode} onChange={(e) => { const v = e.target.value; set('late_mode', v); if (v === 'kpi' && n(f.late_day_credit) >= 100) set('late_day_credit', 50) }}>
+              <option value="min_salary">{t('pr.o_min_salary')}</option>
+              <option value="min_fixed">{t('pr.o_min_fixed')}</option>
+              <option value="case">{t('pr.o_case')}</option>
+              {f.use_attendance && <option value="kpi">{t('pr.o_kpi')}</option>}
+              <option value="none">{t('pr.o_none')}</option>
+            </select>
+          </Field>
+          {f.late_mode === 'min_fixed' && (
             <Field label={t('pr.per_min', { cur })}><MoneyInput value={f.late_fine_per_minute} onChange={(e) => set('late_fine_per_minute', e.target.value)} /></Field>
-          </Choice>
-          <Choice name="late" value="case" current={f.late_mode} onPick={(v) => set('late_mode', v)} label={t('pr.case')}>
-            <Field label={t('pr.per_case', { cur })}><MoneyInput value={f.late_fine_per_case} onChange={(e) => set('late_fine_per_case', e.target.value)} /></Field>
-          </Choice>
-          {f.use_attendance && (
-            <Choice name="late" value="kpi" current={f.late_mode} onPick={(v) => { set('late_mode', v); if (n(f.late_day_credit) >= 100) set('late_day_credit', 50) }}
-              label={t('pr.kpi_only')} hint={t('pr.kpi_only_hint')}>
-              <Field label={t('pr.credit')} hint={t('pr.credit_hint', { n: n(f.late_day_credit) })}>
-                <input type="number" min="0" max="99" value={f.late_day_credit} onChange={(e) => set('late_day_credit', e.target.value)} />
-              </Field>
-            </Choice>
           )}
-          <Choice name="late" value="none" current={f.late_mode} onPick={(v) => set('late_mode', v)} label={t('pr.none')} hint={t('pr.none_late_hint')} />
+          {f.late_mode === 'case' && (
+            <Field label={t('pr.per_case', { cur })}><MoneyInput value={f.late_fine_per_case} onChange={(e) => set('late_fine_per_case', e.target.value)} /></Field>
+          )}
+          {f.late_mode === 'kpi' && (
+            <Field label={t('pr.credit')} hint={t('pr.credit_hint', { n: n(f.late_day_credit) })}>
+              <input type="number" min="0" max="99" value={f.late_day_credit} onChange={(e) => set('late_day_credit', e.target.value)} />
+            </Field>
+          )}
+          <Field label={t('pr.early_lbl')} hint={earlyHint}>
+            <select value={f.early_mode} onChange={(e) => set('early_mode', e.target.value)}>
+              <option value="min_salary">{t('pr.o_min_salary')}</option>
+              <option value="min_fixed">{t('pr.o_min_fixed')}</option>
+              <option value="none">{t('pr.o_none')}</option>
+            </select>
+          </Field>
+          {f.early_mode === 'min_fixed' && (
+            <Field label={t('pr.per_min', { cur })}><MoneyInput value={f.early_fine_per_minute} onChange={(e) => set('early_fine_per_minute', e.target.value)} /></Field>
+          )}
+          <Field label={t('pr.absent_lbl')} hint={absentHint}>
+            <select value={f.absent_mode} onChange={(e) => set('absent_mode', e.target.value)}>
+              <option value="day">{t('pr.o_absent_day')}</option>
+              <option value="kpi">{t('pr.o_absent_kpi')}</option>
+            </select>
+          </Field>
+          {usesSalaryMinute && (
+            <Field label={t('pr.price_days')} hint={t('pr.price_days_hint')}>
+              <select value={f.minute_price_days} onChange={(e) => set('minute_price_days', e.target.value)}>
+                <option value="">{t('pr.price_days_real', { n: days })}</option>
+                {[22, 24, 26].map((d) => <option key={d} value={d}>{t('pr.price_days_fixed', { n: d })}</option>)}
+              </select>
+            </Field>
+          )}
         </div>
-        {(f.late_mode === 'min_salary' || f.late_mode === 'min_fixed') && (
-          <label className="check-row">
-            <input type="checkbox" checked={f.late_fine_after_grace} onChange={(e) => set('late_fine_after_grace', e.target.checked)} />
-            <span>
-              {t('pr.after_grace', { n: grace })}
-              <span className="choice-hint">{f.late_fine_after_grace ? t('pr.after_grace_on', { a: grace + 10, g: grace }) : t('pr.after_grace_off', { a: grace + 10 })}</span>
-            </span>
-          </label>
+        {lateByMinute && (
+          <Toggle checked={f.late_fine_after_grace} onChange={(v) => set('late_fine_after_grace', v)}
+            label={t('pr.after_grace', { n: grace })}
+            hint={f.late_fine_after_grace ? t('pr.after_grace_on', { a: grace + 10, g: grace }) : t('pr.after_grace_off', { a: grace + 10 })} />
         )}
       </section>
 
-      <section className="panel pay-rules">
-        <h2>{t('pr.early_h')}</h2>
-        <div className="choices">
-          <Choice name="early" value="min_salary" current={f.early_mode} onPick={(v) => set('early_mode', v)}
-            label={t('pr.min_salary')} hint={t('pr.min_salary_hint')} />
-          <Choice name="early" value="min_fixed" current={f.early_mode} onPick={(v) => set('early_mode', v)} label={t('pr.min_fixed')}>
-            <Field label={t('pr.per_min', { cur })}><MoneyInput value={f.early_fine_per_minute} onChange={(e) => set('early_fine_per_minute', e.target.value)} /></Field>
-          </Choice>
-          <Choice name="early" value="none" current={f.early_mode} onPick={(v) => set('early_mode', v)} label={t('pr.none')} />
-        </div>
-      </section>
-
-      {usesSalaryMinute && <section className="panel pay-rules">{priceNote}</section>}
-
-      <section className="panel pay-rules">
-        <h2>{t('pr.absent_h')}</h2>
-        <p className="muted small">{t('pr.absent_intro')}</p>
-        <div className="choices">
-          <Choice name="absent" value="day" current={f.absent_mode} onPick={(v) => set('absent_mode', v)}
-            label={t('pr.absent_day')} hint={t('pr.absent_day_hint')} />
-          <Choice name="absent" value="kpi" current={f.absent_mode} onPick={(v) => set('absent_mode', v)}
-            label={t('pr.absent_kpi')} hint={t('pr.absent_kpi_hint')} />
-        </div>
-      </section>
-
-      <section className="panel pay-rules">
+      <section className="panel">
         <h2>{t('set.kpi')}</h2>
-        <Field label={t('set.kpi_share')} hint={t('set.kpi_share_hint', { n: f.kpi_salary_share, m: 100 - n(f.kpi_salary_share) })}>
-          <input type="number" min="0" max="100" value={f.kpi_salary_share} onChange={(e) => set('kpi_salary_share', e.target.value)} />
-        </Field>
-        <p className="field-label" style={{ marginTop: 14 }}>{t('pr.kpi_parts')}</p>
-        <div className="kpi-parts">
-          {[['use_attendance', 'w_attendance', t('kpi.attendance'), t('pr.part_att')], ['use_tasks', 'w_tasks', t('kpi.tasks'), t('pr.part_tasks')], ['use_rating', 'w_rating', t('kpi.rating'), t('pr.part_rating')]].map(([u, w, label, hint]) => (
-            <div key={u} className={`kpi-part${f[u] ? ' on' : ''}`}>
-              <label className="check-row">
-                <input type="checkbox" checked={f[u]} onChange={(e) => toggleKpi(u, e.target.checked)} />
-                <span>{label}<span className="choice-hint">{hint}</span></span>
-              </label>
-              {f[u] && kpiOn > 1 && (
-                <span className="kpi-w"><input type="number" min="1" max="100" value={f[w]} onChange={(e) => set(w, e.target.value)} />%</span>
-              )}
-              {f[u] && kpiOn === 1 && <b className="kpi-w">100%</b>}
+        <div className="form-grid">
+          <Field label={t('set.kpi_share')} hint={t('set.kpi_share_hint', { n: f.kpi_salary_share, m: 100 - n(f.kpi_salary_share) })}>
+            <input type="number" min="0" max="100" value={f.kpi_salary_share} onChange={(e) => set('kpi_salary_share', e.target.value)} />
+          </Field>
+        </div>
+        <span className="field-label">{t('pr.kpi_parts')}</span>
+        <div className="kpi-rows">
+          {parts.map(([u, w, label, hint]) => (
+            <div key={u} className="kpi-row">
+              <Toggle checked={f[u]} onChange={(v) => toggleKpi(u, v)} label={label} hint={hint} />
+              {f[u] && (kpiOn > 1
+                ? <span className="kpi-w"><input type="number" min="1" max="100" value={f[w]} onChange={(e) => set(w, e.target.value)} aria-label={label} />%</span>
+                : <b className="kpi-w">100%</b>)}
             </div>
           ))}
         </div>
@@ -234,32 +216,36 @@ function MonthExample({ f, days, day, priceDays }) {
   const mEarly = earlyTotal * earlyRate
   const total = Math.max(0, Math.round(fixed) + Math.round(mKpi) - Math.round(mAbs) - Math.round(mLate) - Math.round(mEarly))
   const lostKpi = kpiBase - mKpi
-  const money = (v) => fmtNum(Math.round(v))
+  const money = (v) => fmtNum(Math.round(v)).replace(/\s/g, '\u00a0')
   const Num = ({ k, max }) => <input type="number" min="0" max={max} value={s[k]} onChange={up(k)} />
 
   return (
-    <section className="panel month-ex">
-      <h2>{t('pr.ex_h')}</h2>
+    <details className="panel month-ex">
+      <summary>
+        <h2>{t('pr.ex_h')}</h2>
+        <span className="muted small">{t('pr.ex_summary', { a: money(salary), b: money(total) })}</span>
+      </summary>
       <p className="muted small">{t('pr.ex_intro', { days, h: fmtNum(day / 60, day % 60 ? 1 : 0) })}</p>
-      <div className="ex-inputs">
+      <div className="ex-grid">
         <Field label={t('pr.ex_salary', { cur })}><MoneyInput value={s.salary} onChange={up('salary')} /></Field>
-        <div className="ex-line"><b>{t('pr.ex_absent')}</b><Num k="absent" max={days} /><span>{t('pr.ex_days')}</span></div>
-        <div className="ex-line"><b>{t('pr.ex_late')}</b><Num k="lateN" max={days} /><span>{t('pr.ex_times')}</span><Num k="lateMin" /><span>{t('pr.ex_min_each')}</span></div>
-        <div className="ex-line"><b>{t('pr.ex_early')}</b><Num k="earlyN" max={days} /><span>{t('pr.ex_times')}</span><Num k="earlyMin" /><span>{t('pr.ex_min_each')}</span></div>
+        <Field label={t('pr.ex_absent')}><Num k="absent" max={days} /></Field>
+        <Field label={t('pr.ex_late_n')}><Num k="lateN" max={days} /></Field>
+        <Field label={t('pr.ex_late_min')}><Num k="lateMin" /></Field>
+        <Field label={t('pr.ex_early_n')}><Num k="earlyN" max={days} /></Field>
+        <Field label={t('pr.ex_early_min')}><Num k="earlyMin" /></Field>
       </div>
-      <table className="ex-table">
+      <table className="salary-table">
         <tbody>
           <tr><td>{t('pay.fixed_part')}</td><td>{money(fixed)}</td></tr>
-          <tr><td>{t('pr.ex_kpi_part', { k: fmtNum(kpi, 1) })}{lostKpi >= 1 && <small className="muted"> {t('pr.ex_kpi_lost', { v: money(lostKpi) })}</small>}</td><td>{money(mKpi)}</td></tr>
+          <tr><td>{t('pr.ex_kpi_part', { k: fmtNum(kpi, 1) })}</td><td>{money(mKpi)}</td></tr>
           {mAbs >= 1 && <tr className="minus"><td>{t('pr.ex_abs_line', { n: absent })}</td><td>−{money(mAbs)}</td></tr>}
           {mLate >= 1 && <tr className="minus"><td>{t('pr.ex_late_line')}{lateRate > 0 && <small className="muted"> ({t('pay.min_x', { n: finedLate, p: money(lateRate) })})</small>}</td><td>−{money(mLate)}</td></tr>}
           {mEarly >= 1 && <tr className="minus"><td>{t('pr.ex_early_line')}<small className="muted"> ({t('pay.min_x', { n: earlyTotal, p: money(earlyRate) })})</small></td><td>−{money(mEarly)}</td></tr>}
           <tr className="total"><td>{t('pay.total')}</td><td>{money(total)} {cur}</td></tr>
         </tbody>
       </table>
-      <p className="muted small">{t('pr.ex_loss', { v: money(salary - total) })}</p>
+      <p className="muted small">{t('pr.ex_notes', { v: money(salary - total), k: money(lostKpi), p: fmtNum(price, 1), d: priceDays })}</p>
       {(db.w_tasks > 0 || db.w_rating > 0) && <p className="muted small">{t('pr.ex_assume')}</p>}
-      {price > 0 && <p className="muted small">{t('pr.ex_price', { p: fmtNum(price, 1), d: priceDays, m: day })}</p>}
-    </section>
+    </details>
   )
 }
