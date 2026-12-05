@@ -317,7 +317,7 @@ export default {
   'pay.min_x': "{n} daq × {p}",
   'rep.fined_min': "Jarimali daqiqa",
   'pr.mode_h': "Oylik qanday hisoblansin",
-  'pr.mode_simple': "Oddiy",
+  'pr.mode_simple': "Sodda",
   'pr.mode_kpi': "KPI bilan",
   'pr.mode_kpi_hint': "Oylikning bir qismi KPI'ga (davomat, vazifalar, rahbar bahosi) bog'lanadi. Vazifa va baho ishlatadigan kompaniyalar uchun.",
   'pr.simple_formula': "Oylik = to'liq oylik − ishlamagan vaqt puli",
