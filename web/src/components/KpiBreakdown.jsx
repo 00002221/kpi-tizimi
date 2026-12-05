@@ -16,7 +16,7 @@ function Meter({ label, value, weight }) {
 }
 
 // Bitta ishchining oylik KPI va maosh tafsiloti (month_report qatoridan)
-export default function KpiBreakdown({ row, company, showSalary = true }) {
+export default function KpiBreakdown({ row, company, showSalary = true, showFacts = true, inProgress = false }) {
   const { t } = useI18n()
   const cur = company?.currency || 'UZS'
   const rate = (fromSalary, fixed) => Math.round(Number(fromSalary ? row.minute_price : fixed) || 0)
@@ -39,7 +39,7 @@ export default function KpiBreakdown({ row, company, showSalary = true }) {
         </div>
       </>)}
 
-      <dl className="facts">
+      {showFacts && <dl className="facts">
         <div><dt>{t('rep.on_time')}</dt><dd>{row.on_time_days}</dd></div>
         <div><dt>{t('rep.late')}</dt><dd>{row.late_days}</dd></div>
         <div><dt>{t('rep.absent')}</dt><dd>{row.absent_days}</dd></div>
@@ -51,7 +51,7 @@ export default function KpiBreakdown({ row, company, showSalary = true }) {
         <div><dt>{t('rep.early_min')}</dt><dd>{fmtMinutes(row.early_minutes, t)}</dd></div>
         {!simple && <div><dt>{t('rep.tasks')}</dt><dd>{row.tasks_done_on_time + row.tasks_done_late} / {row.tasks_total}</dd></div>}
         {!simple && <div><dt>{t('rep.rating')}</dt><dd>{row.rating ?? '—'}{row.rating ? ' / 10' : ''}</dd></div>}
-      </dl>
+      </dl>}
 
       {showSalary && (
         <table className="salary-table">
@@ -76,10 +76,11 @@ export default function KpiBreakdown({ row, company, showSalary = true }) {
                 <td>−{fmtMoney(row.early_fine, cur)}</td>
               </tr>
             )}
-            <tr className="total"><td>{t('pay.total')}</td><td>{fmtMoney(row.salary, cur)}</td></tr>
+            <tr className="total"><td>{inProgress ? t('pay.total_so_far') : t('pay.total')}</td><td>{fmtMoney(row.salary, cur)}</td></tr>
           </tbody>
         </table>
       )}
+      {showSalary && inProgress && <p className="muted small" style={{ margin: '8px 0 0' }}>{t('pay.so_far_note')}</p>}
     </div>
   )
 }

@@ -88,11 +88,11 @@ export default function MyStats() {
           <Summary row={data.row} days={data.days} />
           <section className="panel">
             <h2>{t('stats.calendar')}</h2>
-            <MonthCalendar rows={data.days} tz={company?.timezone} />
+            <MonthCalendar rows={data.days} tz={company?.timezone} today={todayIn(company?.timezone)} />
           </section>
           <section className="panel">
             <h2>{t('stats.salary')}</h2>
-            <KpiBreakdown row={data.row} company={company} />
+            <KpiBreakdown row={data.row} company={company} showFacts={false} inProgress={month === todayIn(company?.timezone).slice(0, 7)} />
           </section>
         </>
       )}

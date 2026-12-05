@@ -94,8 +94,12 @@ export default {
   'checkin.done_ok': 'Belgilandi: vaqtida keldingiz',
   'checkin.done_late': 'Belgilandi: {n} daqiqa kechikdingiz',
   'checkout.done': 'Ketganingiz belgilandi',
+  'checkout.early_text2': "Ish {time} da tugaydi, yana {d} bor. Hozir ketsangiz, erta ketish sifatida belgilanadi.",
+  'checkout.early_money': "Erta ketgan vaqt oylikdan ushlanadi.",
+  'today.until_end': "Ish tugashiga {d}",
+  'pay.total_so_far': "Hozirgacha",
+  'pay.so_far_note': "Oy hali tugamagan: summa oy oxirida yakunlanadi.",
   'checkout.early_title': 'Ish vaqti hali tugamagan',
-  'checkout.early_text': "Ish {time} da tugaydi. Hozir ketsangiz, erta ketish sifatida belgilanadi.",
   'checkout.early_confirm': 'Baribir ketish',
 
   'selfie.title': 'Selfi',
