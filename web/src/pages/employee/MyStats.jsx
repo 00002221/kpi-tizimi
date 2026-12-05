@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Empty, Spinner } from '../../components/ui.jsx'
 import KpiBreakdown from '../../components/KpiBreakdown.jsx'
+import { loadAdvances } from '../../lib/advances.js'
 import MonthCalendar from '../../components/MonthCalendar.jsx'
 import { errorText, fmtMinutes, fmtNum, monthEnd, monthStart, todayIn } from '../../lib/utils.js'
 import { MonthPicker } from '../../components/DatePickers.jsx'
@@ -61,7 +62,8 @@ export default function MyStats() {
     Promise.all([
       supabase.rpc('month_report', { p_month: d }),
       supabase.rpc('attendance_grid', { p_from: monthStart(d), p_to: monthEnd(d) }),
-    ]).then(([rep, grid]) => {
+      loadAdvances(month, member.id),
+    ]).then(([rep, grid, adv]) => {
       if (!alive) return
       const err = rep.error || grid.error
       if (err) { setError(errorText(err, t)); setData({ row: null, days: [] }); return }
@@ -69,6 +71,7 @@ export default function MyStats() {
       setData({
         row: (rep.data || []).find((r) => r.member_id === member.id) || null,
         days: (grid.data || []).filter((r) => r.member_id === member.id),
+        advances: adv.list,
       })
     })
     return () => { alive = false }
@@ -92,7 +95,7 @@ export default function MyStats() {
           </section>
           <section className="panel">
             <h2>{t('stats.salary')}</h2>
-            <KpiBreakdown row={data.row} company={company} showFacts={false} inProgress={month === todayIn(company?.timezone).slice(0, 7)} />
+            <KpiBreakdown row={data.row} company={company} showFacts={false} advances={data.advances} inProgress={month === todayIn(company?.timezone).slice(0, 7)} />
           </section>
         </>
       )}

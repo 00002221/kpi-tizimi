@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
-import { Alert, Button, Empty, Modal, PageHeader, Spinner } from '../../components/ui.jsx'
+import { Alert, Button, Empty, Field, Modal, PageHeader, Spinner, useConfirm, useToast } from '../../components/ui.jsx'
+import MoneyInput from '../../components/MoneyInput.jsx'
+import { groupAdvances, loadAdvances, sumAdvances } from '../../lib/advances.js'
 import KpiBreakdown from '../../components/KpiBreakdown.jsx'
 import { exportXlsx } from '../../lib/excel.js'
-import { errorText, fmtMinutes, fmtMoney, fmtNum, todayIn } from '../../lib/utils.js'
+import { errorText, fmtMinutes, fmtMoney, fmtNum, monthEnd, todayIn } from '../../lib/utils.js'
 import { MonthPicker } from '../../components/DatePickers.jsx'
 
 // Vaqtida kelish ulushi: kelgan kunlarning nechtasida vaqtida kelgan (pulga ta'sir qilmaydi, faqat ko'rsatish)
@@ -22,6 +24,8 @@ function kpiClass(k) {
 export default function Payroll() {
   const { t } = useI18n()
   const { company } = useAuth()
+  const toast = useToast()
+  const confirm = useConfirm()
   const cur = company.currency
   // Oddiy rejim (KPI ulushi 0): oylik to'liq qat'iy, KPI ustunlari ko'rsatilmaydi
   const simple = Number(company.kpi_salary_share) === 0
@@ -30,6 +34,31 @@ export default function Payroll() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(null)
   const [detail, setDetail] = useState(null)
+  const [adv, setAdv] = useState({}) // member_id -> avanslar ro'yxati
+  const [advForm, setAdvForm] = useState(null) // { member } — avans berish oynasi
+  const [advVer, setAdvVer] = useState(0)
+
+  useEffect(() => {
+    let alive = true
+    loadAdvances(month).then(({ list, error }) => {
+      if (!alive) return
+      if (error) setError(errorText(error, t))
+      setAdv(groupAdvances(list))
+    })
+    return () => { alive = false }
+  }, [month, advVer, t])
+
+  const advOf = (id) => sumAdvances(adv[id])
+  const anyAdv = Object.keys(adv).length > 0
+  const totalAdv = Object.values(adv).reduce((s, l) => s + sumAdvances(l), 0)
+
+  const deleteAdvance = async (a) => {
+    if (!await confirm(t('adv.delete_confirm', { n: fmtMoney(a.amount, cur) }))) return
+    const { error } = await supabase.from('advances').delete().eq('id', a.id)
+    if (error) return toast(errorText(error, t), 'error')
+    toast(t('adv.deleted'))
+    setAdvVer((v) => v + 1)
+  }
 
   useEffect(() => {
     let alive = true
@@ -69,12 +98,15 @@ export default function Payroll() {
       [t('pay.late_fine')]: Number(r.late_fine),
       [t('pay.early_fine')]: Number(r.early_fine),
       [t('pay.total')]: Number(r.salary),
+      [t('pay.advance')]: advOf(r.member_id),
+      [t('pay.to_hand')]: Number(r.salary) - advOf(r.member_id),
     })),
   }])
 
   return (
     <div className="stack-lg">
       <PageHeader title={simple ? t('nav.salary') : t('nav.payroll')} sub={month === thisMonth ? t('pay.current_note') : undefined}>
+        <Button variant="secondary" onClick={() => setAdvForm({ member: '' })} disabled={!rows?.length}>{t('adv.give')}</Button>
         <Button variant="secondary" onClick={doExport} disabled={!rows?.length}>{t('common.export_excel')}</Button>
       </PageHeader>
       <div className="toolbar">
@@ -95,13 +127,19 @@ export default function Payroll() {
                   {!simple && <span className={`kpi-pill ${kpiClass(r.kpi)}`}>{r.kpi == null ? '—' : fmtNum(r.kpi, 1)}</span>}
                 </div>
                 <div className="m-card-money">
-                  <span className="muted small">{t('pay.total')}</span>
-                  <b>{fmtMoney(r.salary, cur)}</b>
+                  <span className="muted small">{advOf(r.member_id) ? t('pay.to_hand') : t('pay.total')}</span>
+                  <b className={Number(r.salary) < advOf(r.member_id) ? 'text-danger' : ''}>{fmtMoney(Number(r.salary) - advOf(r.member_id), cur)}</b>
                 </div>
                 {ded > 0 && (
                   <div className="m-card-money m-card-ded">
                     <span className="muted small">{t('pay.deductions')}</span>
                     <span className="text-danger">−{fmtMoney(ded, cur)}</span>
+                  </div>
+                )}
+                {advOf(r.member_id) > 0 && (
+                  <div className="m-card-money m-card-ded">
+                    <span className="muted small">{t('pay.advance')}</span>
+                    <span className="text-danger">−{fmtMoney(advOf(r.member_id), cur)}</span>
                   </div>
                 )}
                 {r.late_days > 0 && (
@@ -119,11 +157,11 @@ export default function Payroll() {
           })}
           <div className="m-card m-card-total">
             <span>{t('pay.sum')}</span>
-            <b>{fmtMoney(total('salary'), cur)}</b>
+            <b>{fmtMoney(total('salary') - totalAdv, cur)}</b>
           </div>
         </div>
         <div className="table-wrap only-desktop">
-          <table className="table">
+          <table className={`table${anyAdv ? ' table-tight' : ''}`}>
             <thead>
               <tr>
                 <th>{t('col.employee')}</th>
@@ -134,7 +172,8 @@ export default function Payroll() {
                 {!simple && <th className="num">{t('kpi.rating')}</th>}
                 <th className="num">{t('pay.base')}</th>
                 <th className="num">{t('pay.deductions')}</th>
-                <th className="num">{t('pay.total')}</th>
+                {anyAdv && <th className="num">{t('pay.advance')}</th>}
+                <th className="num">{anyAdv ? t('pay.to_hand') : t('pay.total')}</th>
                 <th />
               </tr>
             </thead>
@@ -156,7 +195,8 @@ export default function Payroll() {
                     {!simple && <td className="num">{r.rating ?? '—'}</td>}
                     <td className="num">{fmtMoney(r.base_salary, cur)}</td>
                     <td className="num text-danger">{ded ? `−${fmtMoney(ded, cur)}` : '—'}</td>
-                    <td className="num"><b>{fmtMoney(r.salary, cur)}</b></td>
+                    {anyAdv && <td className="num text-danger">{advOf(r.member_id) ? `−${fmtMoney(advOf(r.member_id), cur)}` : '—'}</td>}
+                    <td className={`num${Number(r.salary) < advOf(r.member_id) ? ' text-danger' : ''}`}><b>{fmtMoney(Number(r.salary) - advOf(r.member_id), cur)}</b></td>
                     <td className="num"><Button size="sm" variant="ghost" onClick={() => setDetail(r)}>{t('pay.details')}</Button></td>
                   </tr>
                 )
@@ -167,7 +207,8 @@ export default function Payroll() {
                 <td colSpan={simple ? 3 : 5}>{t('pay.sum')}</td>
                 <td className="num">{fmtMoney(total('base_salary'), cur)}</td>
                 <td className="num">−{fmtMoney(total('absence_deduction') + total('late_fine') + total('early_fine'), cur)}</td>
-                <td className="num"><b>{fmtMoney(total('salary'), cur)}</b></td>
+                {anyAdv && <td className="num">−{fmtMoney(totalAdv, cur)}</td>}
+                <td className="num"><b>{fmtMoney(total('salary') - totalAdv, cur)}</b></td>
                 <td />
               </tr>
             </tfoot>
@@ -184,6 +225,7 @@ export default function Payroll() {
             <li>{t('pay.how_s3', { g: company.grace_minutes })}</li>
             {company.early_fine_from_salary && <li>{t('pay.how_s4')}</li>}
             <li>{t('pay.how_s5')}</li>
+            <li>{t('pay.how_adv')}</li>
           </ol>
         ) : <ol>
           <li>{t('pay.how_1', { a: company.w_attendance, b: company.w_tasks, c: company.w_rating })}</li>
@@ -191,12 +233,93 @@ export default function Payroll() {
           <li>{t('pay.how_3')}</li>
           <li>{t('pay.how_4', { share: company.kpi_salary_share, fixed: 100 - company.kpi_salary_share })}</li>
           <li>{t('pay.how_5')}</li>
+          <li>{t('pay.how_adv')}</li>
         </ol>}
       </section>
 
-      <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={detail?.full_name || ''} wide>
-        {detail && <KpiBreakdown row={detail} company={company} />}
+      <Modal open={Boolean(detail) && !advForm} onClose={() => setDetail(null)} title={detail?.full_name || ''} wide
+        footer={<>
+          <div className="toolbar-spacer" />
+          <Button variant="secondary" onClick={() => setAdvForm({ member: detail.member_id })}>{t('adv.give')}</Button>
+        </>}>
+        {detail && <KpiBreakdown row={detail} company={company} advances={adv[detail.member_id] || []} onDeleteAdvance={deleteAdvance} />}
       </Modal>
+
+      {advForm && (
+        <AdvanceForm month={month} rows={rows || []} adv={adv} initialMember={advForm.member}
+          onClose={() => setAdvForm(null)}
+          onSaved={() => { setAdvForm(null); setAdvVer((v) => v + 1) }} />
+      )}
     </div>
+  )
+}
+
+// Avans berish: summa shu oyning oyligidan ayriladi
+function AdvanceForm({ month, rows, adv, initialMember, onClose, onSaved }) {
+  const { t } = useI18n()
+  const { company, member: me } = useAuth()
+  const toast = useToast()
+  const cur = company.currency
+  const today = todayIn(company.timezone)
+  const first = `${month}-01`
+  const last = monthEnd(first)
+  const [f, setF] = useState({ member: initialMember || '', amount: '', day: today >= first && today <= last ? today : last, note: '' })
+  const [busy, setBusy] = useState(false)
+  const row = rows.find((r) => r.member_id === f.member)
+  const amount = Number(f.amount) || 0
+  const given = sumAdvances(adv[f.member])
+  const left = row ? Number(row.salary) - given - amount : null
+
+  const save = async () => {
+    if (!f.member) return toast(t('att.pick_employee'), 'error')
+    if (amount <= 0) return toast(t('adv.amount_err'), 'error')
+    setBusy(true)
+    const { error } = await supabase.from('advances').insert({
+      company_id: company.id, member_id: f.member, amount, given_on: f.day, note: f.note.trim() || null, created_by: me.id,
+    })
+    setBusy(false)
+    if (error) return toast(errorText(error, t), 'error')
+    toast(t('adv.saved'))
+    onSaved()
+  }
+
+  return (
+    <Modal open onClose={onClose} title={t('adv.give')}
+      footer={<>
+        <div className="toolbar-spacer" />
+        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+        <Button onClick={save} loading={busy}>{t('common.save')}</Button>
+      </>}>
+      <div className="stack">
+        <Field label={t('col.employee')}>
+          <select value={f.member} onChange={(e) => setF({ ...f, member: e.target.value })}>
+            <option value="">{t('att.pick_employee')}</option>
+            {rows.map((r) => <option key={r.member_id} value={r.member_id}>{r.full_name}</option>)}
+          </select>
+        </Field>
+        <div className="grid-2-tight">
+          <Field label={t('adv.amount')}>
+            <MoneyInput value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="500 000" autoFocus={Boolean(initialMember)} />
+          </Field>
+          <Field label={t('common.date')}>
+            <input type="date" value={f.day} min={first} max={last} onChange={(e) => e.target.value && setF({ ...f, day: e.target.value })} />
+          </Field>
+        </div>
+        <Field label={t('col.note')}>
+          <input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={t('adv.note_ph')} />
+        </Field>
+        {row && (
+          <table className="salary-table adv-preview">
+            <tbody>
+              <tr><td>{month === today.slice(0, 7) ? t('pay.earned_so_far') : t('pay.earned')}</td><td>{fmtMoney(row.salary, cur)}</td></tr>
+              {given > 0 && <tr className="minus"><td>{t('adv.given_before')}</td><td>−{fmtMoney(given, cur)}</td></tr>}
+              {amount > 0 && <tr className="minus"><td>{t('adv.this_one')}</td><td>−{fmtMoney(amount, cur)}</td></tr>}
+              <tr className={`total${left < 0 ? ' over' : ''}`}><td>{t('pay.to_hand')}</td><td>{fmtMoney(left, cur)}</td></tr>
+            </tbody>
+          </table>
+        )}
+        <p className="muted small" style={{ margin: 0 }}>{t('adv.hint')}</p>
+      </div>
+    </Modal>
   )
 }
