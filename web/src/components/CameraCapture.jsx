@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n/index.jsx'
 import { Button, Modal } from './ui.jsx'
-import { faceDescriptor, faceInVideo, loadFaceModels } from '../lib/face.js'
+import { faceDescriptor, faceInVideo, isBlankCanvas, loadFaceModels, switchToCpu } from '../lib/face.js'
 
 // Jonli kameradan selfi olish. Kamera ochilmasa — telefon kamerasini ochadigan fayl tanlash.
 // requireFace: kadrda yuz bo'lmaguncha suratga olib bo'lmaydi, olingan rasmda ham yuz bo'lishi shart.
@@ -57,7 +57,8 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
     setSlow(false)
     let slowTimer
     loadFaceModels().then(() => {
-      if (!stop) slowTimer = setTimeout(() => setSlow(true), SLOW_MS)
+      // 6 soniyada yuz topilmasa: tugmani ochamiz va aniqlashni protsessorga o'tkazamiz
+      if (!stop) slowTimer = setTimeout(() => { setSlow(true); switchToCpu().catch(() => {}) }, SLOW_MS)
       const tick = async () => {
         if (stop) return
         try {
@@ -95,6 +96,8 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
     ctx.translate(out, 0)
     ctx.scale(-1, 1) // oynadagidek ko'rinish
     ctx.drawImage(v, (v.videoWidth - size) / 2, (v.videoHeight - size) / 2, size, size, 0, 0, out, out)
+    // iPhone ba'zan videodan qora kadr beradi — shunda telefonning o'z kamerasini taklif qilamiz
+    if (isBlankCanvas(canvas)) { setNoFace(true); setSlow(true); return }
     canvas.toBlob((blob) => blob && accept(blob), 'image/jpeg', 0.82)
   }
 
@@ -165,7 +168,7 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
       )}
       {requireFace && !shot && !error && (slow || noFace) && (
         <p className="camera-alt">
-          <label className="link-btn">
+          <label className="btn btn-secondary">
             {t('selfie.use_phone_camera')}
             <input type="file" accept="image/*" capture="user" onChange={onFile} hidden />
           </label>

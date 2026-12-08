@@ -73,6 +73,29 @@ export async function faceDescriptor(blob) {
   }
 }
 
+// Ba'zi iPhone'larda grafik protsessor (WebGL) bilan yuz umuman topilmaydi.
+// Shunda butunlay protsessorga (cpu) o'tamiz — sekinroq, lekin hamma joyda to'g'ri ishlaydi.
+export async function switchToCpu() {
+  const faceapi = await loadFaceModels()
+  if (faceapi.tf.getBackend() === 'cpu') return false
+  await faceapi.tf.setBackend('cpu')
+  await faceapi.tf.ready()
+  return true
+}
+
+// Kadr deyarli qora bo'lsa (iPhone'da videodan rasm olinmay qolishi) — true
+export function isBlankCanvas(canvas) {
+  const c = document.createElement('canvas')
+  c.width = 16
+  c.height = 16
+  const ctx = c.getContext('2d')
+  ctx.drawImage(canvas, 0, 0, 16, 16)
+  const d = ctx.getImageData(0, 0, 16, 16).data
+  let sum = 0
+  for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2]
+  return sum / (d.length / 4) / 3 < 8
+}
+
 // Masofa (0 — bir xil) -> o'xshashlik foizi
 export const similarity = (distance) => (distance == null ? null : Math.max(0, Math.round((1 - distance) * 100)))
 
