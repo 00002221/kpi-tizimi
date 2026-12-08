@@ -110,6 +110,8 @@ export default {
   'selfie.no_camera': "Kamera ochilmadi. Brauzerga kameraga ruxsat bering yoki quyidagi tugma orqali suratga oling.",
   'selfie.open_camera': 'Kamerani ochish',
   'selfie.face_loading': "Yuzni aniqlash tayyorlanmoqda…",
+  'selfie.face_slow': "Yuz aniqlanmayapti. Yorug'roq joyga o'ting yoki baribir suratga oling — rasm qayta tekshiriladi.",
+  'selfie.use_phone_camera': "Telefon kamerasi bilan olish",
   'selfie.face_wait': "Yuzingizni aylanaga qarating — yuz ko'rinmaguncha suratga olib bo'lmaydi.",
   'selfie.face_ok': "Yuz topildi. Suratga oling.",
 

@@ -771,3 +771,5 @@ a.tile:hover { transform: translateY(-1px); }
 .adv-del:hover { color: var(--pom-ink); background: var(--line); }
 .adv-preview { margin-top: 2px; }
 .table-tight th, .table-tight td { padding-left: 10px; padding-right: 10px; }
+.camera-alt { text-align: center; margin: 8px 0 0; }
+.camera-alt .link-btn { display: inline-block; padding: 8px; font-weight: 500; }

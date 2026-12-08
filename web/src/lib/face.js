@@ -41,6 +41,8 @@ function loadSsd(faceapi) {
 }
 
 // Rasmdagi yuzning 128 ta raqamli "izi". Yuz topilmasa — null.
+// Ba'zi iPhone'larda WebGL hisob-kitobi noaniq bo'ladi va yuz topilmaydi —
+// shunda oxirgi urinish sifatida protsessorda (cpu) qayta tekshiramiz.
 export async function faceDescriptor(blob) {
   const faceapi = await loadFaceModels()
   const canvas = await blobToCanvas(blob)
@@ -49,20 +51,43 @@ export async function faceDescriptor(blob) {
     () => new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.3 }),
     async () => { await loadSsd(faceapi); return new faceapi.SsdMobilenetv1Options({ minConfidence: 0.4 }) },
   ]
-  for (const makeOptions of attempts) {
+  const run = async (makeOptions) => {
     const result = await faceapi.detectSingleFace(canvas, await makeOptions()).withFaceLandmarks().withFaceDescriptor()
-    if (result) return Array.from(result.descriptor, (v) => Math.round(v * 1e5) / 1e5)
+    return result ? Array.from(result.descriptor, (v) => Math.round(v * 1e5) / 1e5) : null
   }
-  return null
+  for (const makeOptions of attempts) {
+    const d = await run(makeOptions)
+    if (d) return d
+  }
+  const tf = faceapi.tf
+  const prev = tf.getBackend()
+  if (prev === 'cpu') return null
+  try {
+    await tf.setBackend('cpu')
+    await tf.ready()
+    return (await run(attempts[0])) || (await run(attempts[2]))
+  } catch {
+    return null
+  } finally {
+    try { await tf.setBackend(prev); await tf.ready() } catch { /* qolgan backend bilan davom etadi */ }
+  }
 }
 
 // Masofa (0 — bir xil) -> o'xshashlik foizi
 export const similarity = (distance) => (distance == null ? null : Math.max(0, Math.round((1 - distance) * 100)))
 
-// Jonli kamerada yuz bormi — tez tekshiruv (faqat kichik detektor, deskriptorsiz)
+// Jonli kamerada yuz bormi — tez tekshiruv (faqat kichik detektor, deskriptorsiz).
+// Videoni avval kichik rasmga (canvas) chizamiz: iPhone Safari'da videodan to'g'ridan-to'g'ri o'qish ba'zan bo'sh kadr beradi.
+let frame = null
 export async function faceInVideo(video) {
   const faceapi = await loadFaceModels()
   if (!video || !video.videoWidth) return false
-  const r = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
+  const size = Math.min(video.videoWidth, video.videoHeight)
+  const out = 320
+  frame ||= document.createElement('canvas')
+  frame.width = out
+  frame.height = out
+  frame.getContext('2d').drawImage(video, (video.videoWidth - size) / 2, (video.videoHeight - size) / 2, size, size, 0, 0, out, out)
+  const r = await faceapi.detectSingleFace(frame, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.4 }))
   return Boolean(r)
 }

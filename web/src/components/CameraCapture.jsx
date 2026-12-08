@@ -6,6 +6,8 @@ import { faceDescriptor, faceInVideo, loadFaceModels } from '../lib/face.js'
 // Jonli kameradan selfi olish. Kamera ochilmasa — telefon kamerasini ochadigan fayl tanlash.
 // requireFace: kadrda yuz bo'lmaguncha suratga olib bo'lmaydi, olingan rasmda ham yuz bo'lishi shart.
 // onCapture(blob, descriptor) — descriptor faqat requireFace bo'lsa (128 son).
+const SLOW_MS = 6000
+
 export default function CameraCapture({ open, onClose, onCapture, requireFace = false }) {
   const { t } = useI18n()
   const videoRef = useRef(null)
@@ -16,6 +18,9 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
   const [checking, setChecking] = useState(false)
   const [noFace, setNoFace] = useState(false)
   const [retry, setRetry] = useState(0)
+  // Yuz bir necha soniya aniqlanmasa (yomon yorug'lik, ba'zi iPhone'lar) — baribir suratga olishga ruxsat;
+  // olingan rasm to'liq tekshiruvdan o'tadi, yuz bo'lmasa qabul qilinmaydi.
+  const [slow, setSlow] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -49,7 +54,10 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
     let stop = false
     let timer
     setFace('loading')
+    setSlow(false)
+    let slowTimer
     loadFaceModels().then(() => {
+      if (!stop) slowTimer = setTimeout(() => setSlow(true), SLOW_MS)
       const tick = async () => {
         if (stop) return
         try {
@@ -60,7 +68,7 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
       }
       tick()
     }).catch(() => { if (!stop) setFace('model_err') })
-    return () => { stop = true; clearTimeout(timer) }
+    return () => { stop = true; clearTimeout(timer); clearTimeout(slowTimer) }
   }, [open, requireFace, shot, error, retry])
 
   const accept = async (blob) => {
@@ -77,7 +85,7 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
   const take = () => {
     const v = videoRef.current
     if (!v || !v.videoWidth) return
-    if (requireFace && face !== 'ok') return
+    if (requireFace && face !== 'ok' && !slow) return
     const size = Math.min(v.videoWidth, v.videoHeight)
     const out = Math.min(640, size)
     const canvas = document.createElement('canvas')
@@ -104,8 +112,10 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
     : face === 'model_err' ? 'model_err'
     : checking ? 'checking'
     : noFace ? 'no_face'
+    : face === 'none' && slow ? 'slow'
     : face
   const statusText = {
+    slow: t('selfie.face_slow'),
     loading: t('selfie.face_loading'),
     none: t('selfie.face_wait'),
     ok: t('selfie.face_ok'),
@@ -128,12 +138,12 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
         ) : status === 'model_err' ? (
           <Button onClick={() => setRetry((n) => n + 1)}>{t('common.retry')}</Button>
         ) : !error ? (
-          <Button onClick={take} disabled={requireFace && face !== 'ok'} loading={checking}>{t('selfie.take')}</Button>
+          <Button onClick={take} disabled={requireFace && face !== 'ok' && !slow} loading={checking}>{t('selfie.take')}</Button>
         ) : null
       }
     >
       <p className="muted">{t('selfie.hint')}</p>
-      <div className={'camera-frame' + (status === 'ok' ? ' face-ok' : status === 'none' || status === 'no_face' ? ' face-none' : '')}>
+      <div className={'camera-frame' + (status === 'ok' ? ' face-ok' : status === 'none' || status === 'no_face' || status === 'slow' ? ' face-none' : '')}>
         {shot ? (
           <img src={shot.url} alt="" />
         ) : error ? (
@@ -151,6 +161,14 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
       {statusText && (
         <p className={'face-status ' + (status === 'ok' ? 'is-ok' : status === 'loading' || status === 'checking' ? '' : 'is-bad')} role="status" aria-live="polite">
           {statusText}
+        </p>
+      )}
+      {requireFace && !shot && !error && (slow || noFace) && (
+        <p className="camera-alt">
+          <label className="link-btn">
+            {t('selfie.use_phone_camera')}
+            <input type="file" accept="image/*" capture="user" onChange={onFile} hidden />
+          </label>
         </p>
       )}
       {error && noFace && <p className="face-status is-bad" role="alert">{t('err.FACE_NOT_FOUND')}</p>}
