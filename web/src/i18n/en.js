@@ -105,6 +105,8 @@ export default {
   'selfie.no_camera': "The camera didn't open. Allow camera access in the browser, or take a photo with the button below.",
   'selfie.open_camera': 'Open camera',
   'selfie.face_loading': "Getting face detection ready…",
+  'selfie.face_slow': "Can't detect your face. Move to a brighter spot or take the photo anyway — it will be checked again.",
+  'selfie.use_phone_camera': "Use the phone camera",
   'selfie.face_wait': "Point the camera at your face — you can't take the photo until your face is visible.",
   'selfie.face_ok': "Face found. Take the photo.",
 
