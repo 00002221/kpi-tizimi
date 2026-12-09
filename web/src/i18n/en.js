@@ -7,6 +7,8 @@ export default {
   'common.delete': 'Delete',
   'common.retry': 'Try again',
   'common.logout': 'Log out',
+  'common.show': "Show",
+  'common.hide': "Hide",
   'common.date': 'Date',
   'common.month': 'Month',
   'common.all': 'All',

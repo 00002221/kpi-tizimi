@@ -8,6 +8,8 @@ export default {
   'common.delete': "O'chirish",
   'common.retry': 'Qayta urinish',
   'common.logout': 'Chiqish',
+  'common.show': "Ko'rsatish",
+  'common.hide': "Yashirish",
   'common.date': 'Sana',
   'common.month': 'Oy',
   'common.all': 'Hammasi',

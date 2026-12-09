@@ -11,10 +11,12 @@ import { errorText, fmtMinutes, fmtMoney, fmtNum, monthEnd, todayIn } from '../.
 import { MonthPicker } from '../../components/DatePickers.jsx'
 
 // Vaqtida kelish ulushi: kelgan kunlarning nechtasida vaqtida kelgan (pulga ta'sir qilmaydi, faqat ko'rsatish)
+// Vaqtida kelgan kunlar — barcha ish kunlaridan (kelmagan kunlar ham kiradi), xodim ilovasidagi bilan bir xil
 const onTimePct = (r) => {
-  const came = (r.on_time_days || 0) + (r.late_days || 0)
-  return came ? (100 * (r.on_time_days || 0)) / came : null
+  const work = (r.on_time_days || 0) + (r.late_days || 0) + (r.absent_days || 0)
+  return work ? (100 * (r.on_time_days || 0)) / work : null
 }
+const pctCls = (p) => (p == null || p >= 90 ? '' : p >= 70 ? 'text-late' : 'text-danger')
 
 function kpiClass(k) {
   if (k == null) return ''
@@ -147,7 +149,7 @@ export default function Payroll() {
                 )}
                 <div className="m-card-facts">
                   {!simple && <span>{t('kpi.attendance')} <b>{r.attendance_score == null ? '—' : fmtNum(r.attendance_score, 1)}</b></span>}
-                  {onTimePct(r) != null && <span>{t('pay.on_time')} <b className={r.late_days ? 'text-late' : ''}>{fmtNum(onTimePct(r), 0)}%</b></span>}
+                  {onTimePct(r) != null && <span>{t('pay.on_time')} <b className={pctCls(onTimePct(r))}>{fmtNum(onTimePct(r), 0)}%</b></span>}
                   {simple && <span>{t('rep.absent')} <b className={r.absent_days ? 'text-danger' : ''}>{r.absent_days}</b></span>}
                   {!simple && <span>{t('kpi.tasks')} <b>{r.task_score == null ? '—' : fmtNum(r.task_score, 1)}</b></span>}
                   {!simple && <span>{t('kpi.rating')} <b>{r.rating ?? '—'}</b></span>}
@@ -186,7 +188,7 @@ export default function Payroll() {
                     {!simple && <td className="num"><span className={`kpi-pill ${kpiClass(r.kpi)}`}>{r.kpi == null ? '—' : fmtNum(r.kpi, 1)}</span></td>}
                     <td className="num">
                       {simple
-                        ? (onTimePct(r) == null ? '—' : `${fmtNum(onTimePct(r), 0)}%`)
+                        ? (onTimePct(r) == null ? '—' : <span className={pctCls(onTimePct(r))}>{fmtNum(onTimePct(r), 0)}%</span>)
                         : (r.attendance_score == null ? '—' : fmtNum(r.attendance_score, 1))}
                       {r.late_days > 0 && <div><span className="late-chip" title={fmtMinutes(r.late_minutes, t)}>{t('pay.late_short', { n: r.late_days })}</span></div>}
                     </td>
@@ -195,7 +197,7 @@ export default function Payroll() {
                     {!simple && <td className="num">{r.rating ?? '—'}</td>}
                     <td className="num">{fmtMoney(r.base_salary, cur)}</td>
                     <td className="num text-danger">{ded ? `−${fmtMoney(ded, cur)}` : '—'}</td>
-                    {anyAdv && <td className="num text-danger">{advOf(r.member_id) ? `−${fmtMoney(advOf(r.member_id), cur)}` : '—'}</td>}
+                    {anyAdv && <td className={`num ${advOf(r.member_id) ? 'text-danger' : 'muted'}`}>{advOf(r.member_id) ? `−${fmtMoney(advOf(r.member_id), cur)}` : '—'}</td>}
                     <td className={`num${Number(r.salary) < advOf(r.member_id) ? ' text-danger' : ''}`}><b>{fmtMoney(Number(r.salary) - advOf(r.member_id), cur)}</b></td>
                     <td className="num"><Button size="sm" variant="ghost" onClick={() => setDetail(r)}>{t('pay.details')}</Button></td>
                   </tr>
