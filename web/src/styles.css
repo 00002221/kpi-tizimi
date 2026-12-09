@@ -773,3 +773,19 @@ a.tile:hover { transform: translateY(-1px); }
 .table-tight th, .table-tight td { padding-left: 10px; padding-right: 10px; }
 .camera-alt { text-align: center; margin: 8px 0 0; }
 .camera-alt .link-btn { display: inline-block; padding: 8px; font-weight: 500; }
+
+/* ===== Xodim: dizayn tuzatishlari ===== */
+.stats-pct.is-bad { color: var(--pom-ink); }
+.stat-tile .stat-sub + .stat-sub { margin-top: 2px; }
+/* O'tgan dam olish va bayram kunlari — kulrang; kelajakdagi kunlar — bo'sh */
+.cal-day.st-off.is-past { background: #ECEEF3; color: #8A90A8; }
+.cal-day.st-holiday { background: #ECEEF3; color: var(--lapis); }
+.legend-sw.st-off { background: #ECEEF3; border: 0; }
+.legend-sw.st-holiday { background: #ECEEF3; color: var(--lapis); }
+.legend-sw.st-holiday:empty::before { content: '★'; font-size: 11px; line-height: 1; }
+.cal-day.st-holiday .cal-num::after { content: '★'; display: block; text-align: center; line-height: 1; font-size: 10px; }
+/* Keldi/Ketdi — tugma emas, oddiy ma'lumot */
+.hero-fact { display: inline-flex; align-items: center; min-height: 36px; padding: 0 4px; font-size: 15px; font-weight: 600; }
+.mini-tile small.of { font-size: 18px; color: var(--muted); font-weight: 600; }
+.week-card .calendar { gap: 0; }
+.week-card .cal-day { aspect-ratio: auto; min-height: 48px; }

@@ -3,7 +3,7 @@ import { cls, fmtTime, isoDow } from '../lib/utils.js'
 
 // Bitta ishchining oy kalendari (attendance_grid qatorlaridan).
 // Kelgan kunlarda kelgan vaqti, erta ketgan kunda pastki chiziq, «Ketdim» avtomatik yopilgan kunda uzuq chegara.
-export default function MonthCalendar({ rows, tz, today }) {
+export default function MonthCalendar({ rows, tz, today, legend = true }) {
   const { t } = useI18n()
   if (!rows.length) return null
   const lead = isoDow(rows[0].day) - 1
@@ -28,7 +28,7 @@ export default function MonthCalendar({ rows, tz, today }) {
         {rows.map((r) => (
           <div
             key={r.day}
-            className={cls('cal-day', `st-${r.status}`, early(r) && 'is-early', r.check_out_auto && 'is-auto', r.day === today && 'is-today')}
+            className={cls('cal-day', `st-${r.status}`, today && r.day < today && 'is-past', early(r) && 'is-early', r.check_out_auto && 'is-auto', r.day === today && 'is-today')}
             title={titleOf(r)}
           >
             <span className="cal-num">{Number(r.day.slice(8, 10))}</span>
@@ -36,13 +36,13 @@ export default function MonthCalendar({ rows, tz, today }) {
           </div>
         ))}
       </div>
-      <div className="legend">
-        {['present', 'late', 'absent', 'excused', 'off'].map((s) => (
+      {legend && <div className="legend">
+        {['present', 'late', 'absent', 'excused', 'off', ...(rows.some((r) => r.status === 'holiday') ? ['holiday'] : [])].map((s) => (
           <span key={s} className="legend-item"><i className={cls('legend-sw', `st-${s}`)} />{t('status.' + s)}</span>
         ))}
         {hasEarly && <span className="legend-item"><i className="legend-sw st-present is-early" />{t('cal.early_legend')}</span>}
         {hasAuto && <span className="legend-item"><i className="legend-sw st-present is-auto" />{t('cal.auto_legend')}</span>}
-      </div>
+      </div>}
     </div>
   )
 }

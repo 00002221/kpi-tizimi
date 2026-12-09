@@ -57,7 +57,7 @@ export default function Profile() {
       </section>
       <section className="panel">
         <h2>{t('profile.password')}</h2>
-        <form className="row-form" onSubmit={changePw}>
+        <form className="stack" onSubmit={changePw}>
           <Field label={t('profile.new_password')} hint={t('auth.password_hint')}>
             <input type="password" minLength={6} required autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
           </Field>

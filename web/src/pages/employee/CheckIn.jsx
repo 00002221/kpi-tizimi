@@ -8,7 +8,8 @@ import FaceEnroll from '../../components/FaceEnroll.jsx'
 import SlideConfirm from '../../components/SlideConfirm.jsx'
 import DayTimeline, { fromMin, toMin } from '../../components/DayTimeline.jsx'
 import { faceDescriptor, loadFaceModels } from '../../lib/face.js'
-import { cls, distanceM, errorText, fmtMinutes, fmtNum, fmtTime, getPosition, hhmm, monthStart, nowTimeIn } from '../../lib/utils.js'
+import { addDays, cls, distanceM, errorText, fmtMinutes, fmtNum, fmtTime, getPosition, hhmm, isoDow, monthStart, nowTimeIn } from '../../lib/utils.js'
+import MonthCalendar from '../../components/MonthCalendar.jsx'
 
 const WEEKDAYS = { uz: ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'] }
 const MONTHS = { uz: ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'] }
@@ -29,6 +30,7 @@ export default function CheckIn({ embedded }) {
   const tz = company?.timezone || 'Asia/Tashkent'
   const [today, setToday] = useState(null)
   const [month, setMonth] = useState(null)
+  const [week, setWeek] = useState([])
   const [loadErr, setLoadErr] = useState(null)
   const [clock, setClock] = useState(nowTimeIn(tz))
   const [phase, setPhase] = useState('idle') // idle | locating | camera | face | sending
@@ -42,8 +44,13 @@ export default function CheckIn({ embedded }) {
     if (error) return setLoadErr(errorText(error, t))
     setToday(data)
     setLoadErr(null)
-    const rep = await supabase.rpc('month_report', { p_month: monthStart(data.date) })
+    const mon = addDays(data.date, 1 - isoDow(data.date))
+    const [rep, wk] = await Promise.all([
+      supabase.rpc('month_report', { p_month: monthStart(data.date) }),
+      supabase.rpc('attendance_grid', { p_from: mon, p_to: addDays(mon, 6) }),
+    ])
     setMonth((rep.data || []).find((r) => r.member_id === member.id) || null)
+    setWeek((wk.data || []).filter((r) => r.member_id === member.id))
   }, [t, member.id])
 
   useEffect(() => { load() }, [load])
@@ -176,8 +183,8 @@ export default function CheckIn({ embedded }) {
         <div className="hero-clock">{clock}</div>
         <div className="hero-msg">{msg}</div>
         <div className="hero-chips">
-          {checkedIn && <span className="chip">{t('today.came_at', { time: fmtTime(att.check_in_at, tz) })}</span>}
-          {checkedOut && <span className="chip">{t('today.left_at', { time: fmtTime(att.check_out_at, tz) })}</span>}
+          {checkedIn && <span className="hero-fact">{t('today.came_at', { time: fmtTime(att.check_in_at, tz) })}</span>}
+          {checkedOut && <span className="hero-fact">{t('today.left_at', { time: fmtTime(att.check_out_at, tz) })}</span>}
           {!checkedOut && !dayOver && office.lat != null && (
             pos ? (
               <button className={cls('chip', !inside && 'chip-bad')} onClick={checkLocation}>
@@ -214,9 +221,16 @@ export default function CheckIn({ embedded }) {
 
         {month && (
           <div className="mini-tiles">
-            <div className="mini-tile"><span>{t('today.month_label')}</span><b>{month.on_time_days} <small>{t('today.days_ontime')}</small></b></div>
+            <div className="mini-tile"><span>{t('today.month_label')}</span><b>{month.on_time_days}<small className="of">/{month.on_time_days + month.late_days + month.absent_days}</small> <small>{t('today.days_ontime')}</small></b></div>
             <div className="mini-tile"><span>{t('today.late_total')}</span><b style={{ color: month.late_minutes ? 'var(--saffron-ink)' : undefined }}>{month.late_minutes} <small>{t('today.minutes')}</small></b></div>
           </div>
+        )}
+
+        {week.length === 7 && (
+          <section className="timeline-card week-card">
+            <h2>{t('today.this_week')}</h2>
+            <MonthCalendar rows={week} tz={tz} today={today.date} legend={false} />
+          </section>
         )}
       </div>
 
