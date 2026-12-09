@@ -582,7 +582,7 @@ button.m-card:active { background: var(--lapis-50); }
 .m-card-alert { box-shadow: inset 4px 0 0 var(--pom); }
 
 /* Ixcham taklif bloki */
-.invite-compact { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-left: 4px solid var(--firuza); }
+.invite-compact { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; }
 .code-mid { font-size: 20px; letter-spacing: .12em; color: var(--lapis); }
 
 /* «Kim qachon keldi»: kechikish chegarasi zonasi */
@@ -851,3 +851,9 @@ a.tile:hover { transform: translateY(-1px); }
 .list-more a:hover { text-decoration: underline; }
 .not-yet-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .people-link > span:first-child { white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .invite-compact { display: grid; grid-template-columns: auto 1fr; row-gap: 10px; }
+  .invite-compact .toolbar-spacer { display: none; }
+  .invite-compact .btn { grid-column: span 1; justify-self: stretch; }
+}

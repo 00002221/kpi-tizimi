@@ -223,6 +223,7 @@ export default {
   'dash.trend': 'Последние 30 дней',
   'dash.not_yet_group': "{n} чел. ещё не пришли",
   'dash.more': "Ещё {n} — смотреть все",
+  'dash.before_work': "Работа начинается в {time}",
   'dash.today_issues': 'Сегодня опоздали и отсутствуют',
   'dash.all_good': 'Сегодня все пришли вовремя',
   'dash.kpi_month': 'KPI за месяц',

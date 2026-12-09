@@ -232,6 +232,7 @@ export default {
   'dash.trend': 'Oxirgi 30 kun',
   'dash.not_yet_group': "{n} kishi hali kelmagan",
   'dash.more': "Yana {n} ta — hammasini ko'rish",
+  'dash.before_work': "Ish {time} da boshlanadi",
   'dash.today_issues': 'Bugun kechikkan va kelmaganlar',
   'dash.all_good': 'Bugun hamma vaqtida keldi',
   'dash.kpi_month': 'Shu oy KPI',

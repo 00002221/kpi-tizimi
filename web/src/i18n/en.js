@@ -223,6 +223,7 @@ export default {
   'dash.trend': 'Last 30 days',
   'dash.not_yet_group': "{n} people not in yet",
   'dash.more': "{n} more — see all",
+  'dash.before_work': "Work starts at {time}",
   'dash.today_issues': 'Late and absent today',
   'dash.all_good': 'Everyone arrived on time today',
   'dash.kpi_month': 'KPI this month',

@@ -5,7 +5,7 @@ import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Empty, PageHeader, Spinner, StatusBadge } from '../../components/ui.jsx'
-import { addDays, errorText, fmtDate, fmtNum, fmtTime, todayIn } from '../../lib/utils.js'
+import { nowTimeIn, addDays, errorText, fmtDate, fmtNum, fmtTime, todayIn } from '../../lib/utils.js'
 
 export const CHART = {
   present: '#138A5E', late: '#E9A100', absent: '#C93C3C', excused: '#6F63CC',
@@ -27,6 +27,8 @@ function ChartTooltip({ active, payload, label }) {
     </div>
   )
 }
+
+const toMin = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
 
 export default function Dashboard() {
   const { t } = useI18n()
@@ -80,7 +82,13 @@ export default function Dashboard() {
   const issueKind = (r) => r.status === 'absent' ? 'absent' : r.status === 'not_yet' ? 'not_yet'
     : came(r) && r.check_out_auto ? 'no_out' : came(r) && r.early_leave_minutes > 0 ? 'early' : r.status === 'late' ? 'late' : null
   const ORDER = { absent: 0, not_yet: 1, late: 2, early: 3, no_out: 4 }
-  const allIssues = exp.map((r) => ({ ...r, kind: issueKind(r) })).filter((r) => r.kind)
+  // Ish (va uzr vaqti) boshlanmagan xodim hali "kelmagan" muammosi emas
+  const nowM = toMin(nowTimeIn(tz))
+  const grace = Number(company.grace_minutes) || 0
+  const started = (r) => !r.work_start || nowM > toMin(r.work_start) + grace
+  const firstStart = exp.map((r) => r.work_start).filter(Boolean).sort()[0]
+  const beforeWork = Boolean(firstStart) && exp.some((r) => r.status === 'not_yet' && !started(r))
+  const allIssues = exp.map((r) => ({ ...r, kind: issueKind(r) })).filter((r) => r.kind && (r.kind !== 'not_yet' || started(r)))
     .sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (b.late_minutes || 0) - (a.late_minutes || 0))
   // Hali kelmaganlar ko'p bo'lsa — har birini alohida emas, bitta qatorda
   const notYet = allIssues.filter((r) => r.kind === 'not_yet')
@@ -150,7 +158,7 @@ export default function Dashboard() {
 
         <section className="panel">
           <h2>{t('dash.today_issues')}</h2>
-          {allIssues.length === 0 ? <Empty title={t('dash.all_good')} /> : (
+          {allIssues.length === 0 ? <Empty title={beforeWork ? t('dash.before_work', { time: firstStart.slice(0, 5) }) : t('dash.all_good')} /> : (
             <ul className="people-list">
               {groupNotYet && (
                 <li>
