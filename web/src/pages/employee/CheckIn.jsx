@@ -239,11 +239,11 @@ export default function CheckIn({ embedded }) {
         {!checkedIn && !needsFace && !dayOver && (
           <>
             <p className="slide-hint">{office.require_selfie ? t('today.hint_selfie') : t('today.hint_gps')}</p>
-            <SlideConfirm label={t('today.slide_in')} busyLabel={busyLabel} loading={busy} disabled={office.lat == null} onConfirm={() => start('in')} />
+            <SlideConfirm label={t('today.slide_in')} clickLabel={t('today.click_in')} busyLabel={busyLabel} loading={busy} disabled={office.lat == null} onConfirm={() => start('in')} />
           </>
         )}
         {checkedIn && !checkedOut && (
-          <SlideConfirm light label={t('today.slide_out')} busyLabel={busyLabel} loading={busy} onConfirm={() => start('out')} />
+          <SlideConfirm light label={t('today.slide_out')} clickLabel={t('today.click_out')} busyLabel={busyLabel} loading={busy} onConfirm={() => start('out')} />
         )}
         {checkedOut && <p className="done-note">{t('checkin.day_done')}</p>}
       </div>

@@ -35,12 +35,23 @@ export default function EmployeeShell() {
   const isToday = !['/tasks', '/stats', '/profile'].includes(pathname)
   return (
     <div className="emp-shell">
+      <header className="emp-desk-top">
+        <span className="emp-company">{company?.name}</span>
+        <nav className="emp-desk-nav">
+          {items.map((it) => (
+            <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => (isActive ? 'active' : undefined)}>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{it.icon}</svg>
+              <span>{it.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+      </header>
       {!isToday && (
         <header className="emp-top">
           <span className="emp-company">{company?.name}</span>
         </header>
       )}
-      <main className={isToday ? 'emp-main emp-main-today' : 'emp-main'}>
+      <main className={isToday ? 'emp-main emp-main-today' : `emp-main emp-main-${pathname.slice(1)}`}>
         <Routes>
           <Route path="/" element={<CheckIn />} />
           <Route path="/tasks" element={<MyTasks />} />

@@ -805,3 +805,49 @@ a.tile:hover { transform: translateY(-1px); }
 .input-with-btn { position: relative; display: flex; align-items: center; }
 .input-with-btn input { flex: 1; padding-right: 92px; }
 .input-with-btn .link-btn { position: absolute; right: 8px; background: none; border: 0; color: var(--lapis); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 6px 8px; }
+
+/* ===== Xodim ilovasi kompyuterda ===== */
+.emp-desk-top { display: none; }
+.slide-click, .slide-click .slide-knob { cursor: pointer; }
+.slide-click:hover:not(:disabled) { filter: brightness(1.08); }
+@media (min-width: 900px) {
+  .emp-shell { padding-bottom: 0; }
+  .tabbar, .emp-top { display: none; }
+  .emp-desk-top { display: flex; position: sticky; top: 0; z-index: 20; height: 64px; align-items: center; justify-content: space-between; gap: 24px; padding: 0 32px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .emp-desk-top .emp-company { font-weight: 700; font-size: 17px; }
+  .emp-desk-nav { display: flex; gap: 4px; }
+  .emp-desk-nav a { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 10px; color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: 15px; }
+  .emp-desk-nav a:hover { background: var(--paper); }
+  .emp-desk-nav a.active { color: var(--lapis); background: var(--lapis-50); }
+  .emp-desk-nav svg { width: 18px; height: 18px; }
+
+  .emp-main { max-width: 1040px; padding: 28px 32px 48px; }
+  .emp-main-profile, .emp-main-tasks { max-width: 640px; }
+  /* Bugun: chapda soat va tugma, o'ngda kun ma'lumotlari */
+  .emp-main-today { max-width: 1040px; padding: 28px 32px 48px; }
+  .emp-main-today .today:not(.today-embedded) { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 20px 24px; min-height: 0; align-items: start; }
+  .emp-main-today .today:not(.today-embedded) > .hero { grid-column: 1; grid-row: 1; border-radius: 28px; padding-top: 20px; }
+  .emp-main-today .today:not(.today-embedded) > .hero .hero-top { display: none; }
+  .emp-main-today .today:not(.today-embedded) > .today-actions { grid-column: 1; grid-row: 2; margin-top: 0; padding: 0; }
+  .emp-main-today .today:not(.today-embedded) > .today-body { grid-column: 2; grid-row: 1 / span 2; padding: 0; }
+  /* Natijalarim: xulosa va kalendar yonma-yon */
+  .emp-main-stats > .stack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .emp-main-stats > .stack > :not(section) { grid-column: 1 / -1; }
+  .emp-main-stats > .stack > section:nth-of-type(2) { grid-column: 2; grid-row: span 2; }
+}
+/* Sozlamalar: bo'limlarga tez o'tish */
+.settings-nav { display: flex; gap: 6px; flex-wrap: wrap; position: sticky; top: 0; z-index: 30; padding: 10px 0; margin: -6px 0 -4px; background: var(--paper); }
+.settings-nav a { padding: 7px 12px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line-2); color: var(--ink-2); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.settings-nav a:hover { border-color: var(--ink-2); color: var(--ink); }
+.settings section.panel, .settings .anchor { scroll-margin-top: 64px; }
+.settings .anchor > section.panel { margin: 0; }
+@media (max-width: 860px) { .settings-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 8px 16px; } .settings-nav::-webkit-scrollbar { display: none; } }
+/* Davomat jadvali: «Tahrirlash» har qatorda — sokinroq */
+.table .row-edit { color: var(--muted); font-weight: 500; }
+.table tr:hover .row-edit { color: var(--lapis); }
+/* Bosh sahifa: qisqa ro'yxatlar */
+.list-more { padding-top: 10px; }
+.list-more a { font-weight: 600; color: var(--lapis); text-decoration: none; font-size: 14px; }
+.list-more a:hover { text-decoration: underline; }
+.not-yet-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people-link > span:first-child { white-space: nowrap; }

@@ -5,7 +5,11 @@ const KNOB = 56
 const PAD = 6
 
 // "Surib tasdiqlash" — tasodifiy bosishdan himoya. Klaviatura va ekran o'quvchi uchun oddiy bosish ham ishlaydi.
-export default function SlideConfirm({ label, busyLabel, onConfirm, disabled, loading, light }) {
+// Sichqonchali qurilmada (kompyuter) surish noqulay — u yerda oddiy bosish kifoya
+const finePointer = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
+
+export default function SlideConfirm({ label, clickLabel, busyLabel, onConfirm, disabled, loading, light }) {
+  const fine = finePointer()
   const ref = useRef(null)
   const startX = useRef(null)
   const [x, setX] = useState(0)
@@ -16,7 +20,7 @@ export default function SlideConfirm({ label, busyLabel, onConfirm, disabled, lo
   const max = () => Math.max(0, (ref.current?.clientWidth || 300) - KNOB - PAD * 2)
 
   const down = (e) => {
-    if (disabled || loading) return
+    if (disabled || loading || fine) return
     startX.current = e.clientX - x
     setAnim(false)
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -32,13 +36,13 @@ export default function SlideConfirm({ label, busyLabel, onConfirm, disabled, lo
     if (x >= max() * 0.82) { setX(max()); onConfirm?.() } else setX(0)
   }
   // Klaviatura (Enter/Probel) yoki VoiceOver orqali faollashtirish: e.detail === 0
-  const click = (e) => { if (e.detail === 0 && !disabled && !loading) onConfirm?.() }
+  const click = (e) => { if ((e.detail === 0 || fine) && !disabled && !loading) onConfirm?.() }
 
   return (
     <button
       ref={ref}
       type="button"
-      className={cls('slide', light && 'slide-light', anim && 'slide-anim')}
+      className={cls('slide', light && 'slide-light', anim && 'slide-anim', fine && 'slide-click')}
       disabled={disabled}
       aria-busy={loading || undefined}
       onPointerDown={down}
@@ -48,7 +52,7 @@ export default function SlideConfirm({ label, busyLabel, onConfirm, disabled, lo
       onClick={click}
     >
       <span className="slide-fill" style={{ width: x + KNOB + PAD * 2 }} />
-      <span className="slide-label">{loading ? busyLabel || label : label}</span>
+      <span className="slide-label">{loading ? busyLabel || label : (fine && clickLabel) || label}</span>
       <span className="slide-knob" style={{ transform: `translateX(${x}px)` }} aria-hidden="true">
         {loading ? (
           <span className="spinner spinner-sm" style={{ borderColor: 'currentColor', borderTopColor: 'transparent' }} />
