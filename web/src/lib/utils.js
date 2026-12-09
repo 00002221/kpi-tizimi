@@ -121,3 +121,12 @@ export function errorText(err, t) {
 export function cls(...a) {
   return a.filter(Boolean).join(' ')
 }
+
+// O'zbekiston raqami: 998821368 / 998998821368 / +998 99 882-13-68 → +998 99 882 13 68
+export function fmtPhone(v) {
+  if (!v) return ''
+  const d = String(v).replace(/\D/g, '')
+  const n = d.length === 9 ? '998' + d : d
+  if (n.length !== 12 || !n.startsWith('998')) return v
+  return `+998 ${n.slice(3, 5)} ${n.slice(5, 8)} ${n.slice(8, 10)} ${n.slice(10)}`
+}

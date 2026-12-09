@@ -13,7 +13,8 @@ import { MonthPicker, DayPicker } from '../../components/DatePickers.jsx'
 
 export default function Attendance() {
   const { t } = useI18n()
-  const [tab, setTab] = useState('daily')
+  const [sp] = useSearchParams()
+  const [tab, setTab] = useState(sp.get('tab') === 'month' ? 'monthly' : 'daily')
   const [excused, setExcused] = useState(false)
   const [version, setVersion] = useState(0) // sababli kunlar saqlangach ro'yxatlar yangilanadi
   return (
@@ -188,7 +189,7 @@ function Daily() {
       <div className="toolbar">
         <DayPicker value={date} max={today} onChange={setDate} />
         <div className="toolbar-spacer" />
-        <Button variant="ghost" size="sm" onClick={doExport} disabled={!rows?.length}>{t('common.export_excel')}</Button>
+        <Button variant="secondary" size="sm" onClick={doExport} disabled={!rows?.length}>{t('common.export_excel')}</Button>
       </div>
       {error && <Alert kind="error">{error}</Alert>}
       {!rows ? <Spinner /> : rows.length === 0 ? <Empty title={t('att.no_employees')} /> : (
@@ -201,13 +202,18 @@ function Daily() {
           <Arrivals rows={shown} tz={tz} grace={grace} onOpen={(r) => r.status !== 'future' && setEdit(r)} />
         </section>
         )}
-        {shown.length > 0 && <div className="table-wrap only-desktop">
+        {shown.length > 0 && (() => {
+          // Ertalab hech kim ketmagan bo'lsa — bo'sh ustunlar ko'rsatilmaydi
+          const hasOut = shown.some((r) => r.check_out_at)
+          const hasDist = shown.some((r) => r.check_in_distance != null)
+          const hasSelfie = shown.some((r) => r.check_in_selfie)
+          return <div className="table-wrap only-desktop">
           <table className="table">
             <thead>
               <tr>
-                <th>{t('col.employee')}</th><th>{t('col.status')}</th><th>{t('col.in')}</th><th>{t('col.out')}</th>
-                <th className="num">{t('col.early_min')}</th><th className="num">{t('col.worked')}</th>
-                <th className="num">{t('col.distance')}</th><th>{t('col.selfie')}</th><th />
+                <th>{t('col.employee')}</th><th>{t('col.status')}</th><th>{t('col.in')}</th>
+                {hasOut && <><th>{t('col.out')}</th><th className="num">{t('col.early_min')}</th><th className="num">{t('col.worked')}</th></>}
+                {hasDist && <th className="num">{t('col.distance')}</th>}{hasSelfie && <th>{t('col.selfie')}</th>}<th />
               </tr>
             </thead>
             <tbody>
@@ -216,11 +222,13 @@ function Daily() {
                   <td><div className="cell-name">{r.full_name}</div>{r.position && <div className="muted small">{r.position}</div>}</td>
                   <td><StatusBadge status={r.status} minutes={r.late_minutes} />{r.note && <div className="muted small">{r.note}</div>}</td>
                   <td>{fmtTime(r.check_in_at, tz)}</td>
+                  {hasOut && <>
                   <td>{fmtTime(r.check_out_at, tz)}{r.check_out_auto && <span className="auto-tag" title={t('att.auto_out_hint')}>{t('att.auto_out')}</span>}</td>
                   <td className="num">{r.early_leave_minutes ? fmtMinutes(r.early_leave_minutes, t) : '—'}</td>
                   <td className="num">{fmtMinutes(r.worked_minutes, t)}</td>
-                  <td className="num">{r.check_in_distance != null ? `${r.check_in_distance} m` : '—'}</td>
-                  <td>
+                  </>}
+                  {hasDist && <td className="num">{r.check_in_distance != null ? `${r.check_in_distance} m` : '—'}</td>}
+                  {hasSelfie && <td>
                     {urls[r.check_in_selfie] ? (
                       <div className="selfie-cell">
                         <button className="thumb-btn" onClick={() => setPhoto({ ...r, url: urls[r.check_in_selfie], ref: urls[refs[r.member_id]] })}>
@@ -229,15 +237,16 @@ function Daily() {
                         <FaceBadge status={r.face_status} distance={r.face_distance} />
                       </div>
                     ) : '—'}
-                  </td>
+                  </td>}
                   <td className="num">
-                    {r.status !== 'future' && <Button size="sm" variant="ghost" onClick={() => setEdit(r)}>{t('common.edit')}</Button>}
+                    {r.status !== 'future' && <Button size="sm" variant="ghost" className="row-edit" onClick={() => setEdit(r)}>{t('common.edit')}</Button>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>}
+        </div>
+        })()}
         </>
       )}
       {edit && (
@@ -571,7 +580,7 @@ function Monthly() {
       <div className="toolbar">
         <MonthPicker value={month} onChange={setMonth} />
         <div className="toolbar-spacer" />
-        <Button variant="ghost" size="sm" onClick={doExport} disabled={!data?.matrix.length}>{t('common.export_excel')}</Button>
+        <Button variant="secondary" size="sm" onClick={doExport} disabled={!data?.matrix.length}>{t('common.export_excel')}</Button>
       </div>
       {error && <Alert kind="error">{error}</Alert>}
       {!data ? <Spinner /> : data.matrix.length === 0 ? <Empty title={t('att.no_employees')} /> : (

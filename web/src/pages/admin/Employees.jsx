@@ -3,7 +3,7 @@ import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Button, Empty, Field, Modal, PageHeader, Spinner, Tabs, Toggle, useToast, useConfirm } from '../../components/ui.jsx'
-import { errorText, fmtDate, fmtMoney, hhmm } from '../../lib/utils.js'
+import { fmtPhone, errorText, fmtDate, fmtMoney, hhmm } from '../../lib/utils.js'
 import useMembers from './useMembers.js'
 import { WeekdayPicker } from './Settings.jsx'
 import TimeInput from '../../components/TimeInput.jsx'
@@ -111,8 +111,8 @@ export default function Employees() {
                 {thumb}
                 <div className="m-card-main">
                   <div className="m-card-title">{m.full_name}{m.id === me.id ? ` (${t('emp.you')})` : ''}</div>
-                  <div className="m-card-sub">{[m.position, m.role === 'admin' ? t('role.admin') : null].filter(Boolean).join(', ') || m.email}</div>
-                  <div className="m-card-sub">{m.phone || (m.position ? m.email : '')}</div>
+                  {(m.position || m.role === 'admin') && <div className="m-card-sub">{[m.position, m.role === 'admin' ? t('role.admin') : null].filter(Boolean).join(', ')}</div>}
+                  <div className="m-card-sub">{fmtPhone(m.phone) || m.email}</div>
                   {(m.custom_schedule || !m.track_attendance) && (
                     <div className="m-card-tags">
                       {m.custom_schedule && <span className="tag">{hhmm(m.work_start || company.work_start)}–{hhmm(m.work_end || company.work_end)}</span>}
@@ -162,7 +162,7 @@ export default function Employees() {
                       </div>
                     </div>
                   </td>
-                  <td><div>{m.phone || '—'}</div><div className="muted small">{m.email}</div></td>
+                  <td><div>{fmtPhone(m.phone) || '—'}</div><div className="muted small">{m.email}</div></td>
                   <td>
                     {t('role.' + m.role)}
                     {!m.track_attendance && <div className="muted small">{t('emp.not_tracked')}</div>}

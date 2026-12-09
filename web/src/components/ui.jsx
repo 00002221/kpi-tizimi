@@ -209,7 +209,7 @@ export function FaceBadge({ status, distance }) {
   return (
     <span className={cls('badge', cls_)} title={pct != null ? t('face.similarity', { n: pct }) : undefined}>
       <span className="badge-icon" aria-hidden="true">{status === 'match' ? '☺' : '⚠'}</span>
-      {t('face.' + status)}{pct != null ? ` ${pct}%` : ''}
+      {t('face.' + status)}
     </span>
   )
 }

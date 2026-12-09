@@ -5,7 +5,7 @@ import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Empty, PageHeader, Spinner, StatusBadge } from '../../components/ui.jsx'
-import { addDays, errorText, fmtDate, fmtNum, fmtTime, todayIn } from '../../lib/utils.js'
+import { nowTimeIn, addDays, errorText, fmtDate, fmtNum, fmtTime, todayIn } from '../../lib/utils.js'
 
 export const CHART = {
   present: '#138A5E', late: '#E9A100', absent: '#C93C3C', excused: '#6F63CC',
@@ -27,6 +27,8 @@ function ChartTooltip({ active, payload, label }) {
     </div>
   )
 }
+
+const toMin = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
 
 export default function Dashboard() {
   const { t } = useI18n()
@@ -80,8 +82,19 @@ export default function Dashboard() {
   const issueKind = (r) => r.status === 'absent' ? 'absent' : r.status === 'not_yet' ? 'not_yet'
     : came(r) && r.check_out_auto ? 'no_out' : came(r) && r.early_leave_minutes > 0 ? 'early' : r.status === 'late' ? 'late' : null
   const ORDER = { absent: 0, not_yet: 1, late: 2, early: 3, no_out: 4 }
-  const issues = exp.map((r) => ({ ...r, kind: issueKind(r) })).filter((r) => r.kind)
+  // Ish (va uzr vaqti) boshlanmagan xodim hali "kelmagan" muammosi emas
+  const nowM = toMin(nowTimeIn(tz))
+  const grace = Number(company.grace_minutes) || 0
+  const started = (r) => !r.work_start || nowM > toMin(r.work_start) + grace
+  const firstStart = exp.map((r) => r.work_start).filter(Boolean).sort()[0]
+  const beforeWork = Boolean(firstStart) && exp.some((r) => r.status === 'not_yet' && !started(r))
+  const allIssues = exp.map((r) => ({ ...r, kind: issueKind(r) })).filter((r) => r.kind && (r.kind !== 'not_yet' || started(r)))
     .sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (b.late_minutes || 0) - (a.late_minutes || 0))
+  // Hali kelmaganlar ko'p bo'lsa — har birini alohida emas, bitta qatorda
+  const notYet = allIssues.filter((r) => r.kind === 'not_yet')
+  const groupNotYet = notYet.length > 3
+  const issues = (groupNotYet ? allIssues.filter((r) => r.kind !== 'not_yet') : allIssues).slice(0, 8)
+  const moreIssues = allIssues.length - issues.length - (groupNotYet ? notYet.length : 0)
   // Sodda rejim: shu oy intizomi (kechikish daqiqalari, kelmagan kunlar, erta ketish)
   const discipline = d.report
     .map((r) => ({ ...r, score: (r.absent_days || 0) * 600 + (r.late_minutes || 0) + (r.early_minutes || 0) }))
@@ -145,8 +158,17 @@ export default function Dashboard() {
 
         <section className="panel">
           <h2>{t('dash.today_issues')}</h2>
-          {issues.length === 0 ? <Empty title={t('dash.all_good')} /> : (
+          {allIssues.length === 0 ? <Empty title={beforeWork ? t('dash.before_work', { time: firstStart.slice(0, 5) }) : t('dash.all_good')} /> : (
             <ul className="people-list">
+              {groupNotYet && (
+                <li>
+                  <Link to="/attendance?f=not_yet" className="people-link">
+                    <span>{t('dash.not_yet_group', { n: notYet.length })}</span>
+                    <span className="muted small not-yet-names">{notYet.slice(0, 3).map((r) => r.full_name.split(' ')[0]).join(', ')}{notYet.length > 3 ? '…' : ''}</span>
+                    <span className="disc-chips"><StatusBadge status="not_yet" /></span>
+                  </Link>
+                </li>
+              )}
               {issues.map((r) => (
                 <li key={r.member_id}>
                   <Link to={`/attendance?m=${r.member_id}`} className="people-link">
@@ -160,6 +182,7 @@ export default function Dashboard() {
                   </Link>
                 </li>
               ))}
+              {moreIssues > 0 && <li className="list-more"><Link to="/attendance">{t('dash.more', { n: moreIssues })}</Link></li>}
             </ul>
           )}
         </section>
@@ -170,7 +193,7 @@ export default function Dashboard() {
         <h2>{t('dash.discipline')}</h2>
         {discipline.length === 0 ? <Empty title={t('dash.all_on_time_month')} /> : (
           <ul className="people-list disc-list">
-            {discipline.map((r) => (
+            {discipline.slice(0, 5).map((r) => (
               <li key={r.member_id}>
                 <span>{r.full_name}</span>
                 <span className="disc-chips">
@@ -180,6 +203,7 @@ export default function Dashboard() {
                 </span>
               </li>
             ))}
+            {discipline.length > 5 && <li className="list-more"><Link to="/attendance?tab=month">{t('dash.more', { n: discipline.length - 5 })}</Link></li>}
           </ul>
         )}
       </section>

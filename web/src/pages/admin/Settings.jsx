@@ -92,7 +92,15 @@ export default function Settings() {
     <div className="stack-lg settings">
       <PageHeader title={t('nav.settings')} />
 
-      <section className="panel">
+      {/* Uzun sahifada bo'limlarga tez o'tish */}
+      <nav className="settings-nav" aria-label={t('nav.settings')}>
+        {[['s-company', t('set.company')], ['s-office', t('set.office')], ['s-schedule', t('set.schedule')], ['s-pay', t('nav.salary')],
+          ['s-telegram', t('tg.title')], ['s-holidays', t('hol.title')], ['s-join', t('set.join_code')]].map(([id, label]) => (
+          <a key={id} href={'#' + id} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{label}</a>
+        ))}
+      </nav>
+
+      <section className="panel" id="s-company">
         <h2>{t('set.company')}</h2>
         <div className="form-grid">
           <Field label={t('auth.company_name')}><input value={f.name} onChange={set('name')} /></Field>
@@ -110,7 +118,7 @@ export default function Settings() {
         </div>
       </section>
 
-      <section className="panel">
+      <section className="panel" id="s-office">
         <h2>{t('set.office')}</h2>
         <p className="muted">{t('set.office_hint')}</p>
         <div className="office-grid">
@@ -138,7 +146,7 @@ export default function Settings() {
         </div>
       </section>
 
-      <section className="panel">
+      <section className="panel" id="s-schedule">
         <h2>{t('set.schedule')}</h2>
         <div className="stack">
           <div className="presets" role="group" aria-label={t('set.presets')}>
@@ -169,7 +177,7 @@ export default function Settings() {
         </div>
       </section>
 
-      <PayRules f={f} setF={setF} />
+      <div id="s-pay" className="anchor"><PayRules f={f} setF={setF} /></div>
 
       {changed > 0 && (
         <div className="save-bar" role="status">
@@ -181,9 +189,9 @@ export default function Settings() {
         </div>
       )}
 
-      <TelegramSettings />
-      <Holidays />
-      <JoinCodeSettings />
+      <div id="s-telegram" className="anchor"><TelegramSettings /></div>
+      <div id="s-holidays" className="anchor"><Holidays /></div>
+      <div id="s-join" className="anchor"><JoinCodeSettings /></div>
     </div>
   )
 }
