@@ -3,7 +3,8 @@ import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n, LANGS } from '../../i18n/index.jsx'
 import { Alert, Button, Field, PageHeader, Spinner, Toggle, useToast, useConfirm } from '../../components/ui.jsx'
-import { errorText, fmtDate, getPosition, hhmm } from '../../lib/utils.js'
+import { errorText, fmtDate, getPosition, hhmm, todayIn } from '../../lib/utils.js'
+import { DayPicker } from '../../components/DatePickers.jsx'
 import TimeInput from '../../components/TimeInput.jsx'
 import DayTimeline from '../../components/DayTimeline.jsx'
 import LocationFinder from '../../components/LocationFinder.jsx'
@@ -188,6 +189,7 @@ export default function Settings() {
 }
 
 function TelegramSettings() {
+  const [showToken, setShowToken] = useState(false)
   const { t } = useI18n()
   const { company } = useAuth()
   const toast = useToast()
@@ -238,7 +240,12 @@ function TelegramSettings() {
         </ol>
       </details>
       <div className="form-grid">
-        <Field label={t('tg.token')}><input value={f.bot_token || ''} onChange={(e) => set('bot_token', e.target.value)} placeholder="123456789:AA..." autoComplete="off" /></Field>
+        <Field label={t('tg.token')}>
+          <div className="input-with-btn">
+            <input type={showToken ? 'text' : 'password'} value={f.bot_token || ''} onChange={(e) => set('bot_token', e.target.value)} placeholder="123456789:AA..." autoComplete="off" spellCheck={false} />
+            <button type="button" className="link-btn" onClick={() => setShowToken((v) => !v)}>{showToken ? t('common.hide') : t('common.show')}</button>
+          </div>
+        </Field>
         <Field label={t('tg.chat_id')}><input value={f.chat_id || ''} onChange={(e) => set('chat_id', e.target.value)} placeholder="-1001234567890" /></Field>
       </div>
       <div className="stack">
@@ -269,7 +276,7 @@ function Holidays() {
   const { company } = useAuth()
   const toast = useToast()
   const [list, setList] = useState(null)
-  const [day, setDay] = useState('')
+  const [day, setDay] = useState(() => todayIn(company.timezone))
   const [name, setName] = useState('')
 
   const load = () => supabase.from('holidays').select('*').eq('company_id', company.id).order('day', { ascending: false })
@@ -280,7 +287,7 @@ function Holidays() {
     e.preventDefault()
     const { error } = await supabase.from('holidays').insert({ company_id: company.id, day, name: name.trim() || null })
     if (error) return toast(errorText(error, t), 'error')
-    setDay(''); setName(''); load()
+    setName(''); load()
   }
   const remove = async (id) => {
     await supabase.from('holidays').delete().eq('id', id)
@@ -292,7 +299,7 @@ function Holidays() {
       <h2>{t('hol.title')}</h2>
       <p className="muted">{t('hol.hint')}</p>
       <form className="row-form" onSubmit={add}>
-        <Field label={t('common.date')}><input type="date" required value={day} onChange={(e) => setDay(e.target.value)} /></Field>
+        <Field label={t('common.date')}><DayPicker value={day} onChange={setDay} /></Field>
         <Field label={t('hol.name')}><input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('hol.name_ph')} /></Field>
         <Button type="submit" variant="secondary">{t('hol.add')}</Button>
       </form>

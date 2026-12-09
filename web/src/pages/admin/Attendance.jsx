@@ -545,6 +545,7 @@ function Monthly() {
   }, [month, t, reload])
 
   const days = useMemo(() => data?.matrix[0]?.days.map((x) => x.d) || [], [data])
+  const today = todayIn(company.timezone)
 
   const doExport = () => {
     const summary = data.matrix.map((m) => {
@@ -603,7 +604,7 @@ function Monthly() {
                       <td className="num">{r.absent_days ?? '—'}</td>
                       <td className="num mx-sep">{r.late_minutes ?? '—'}</td>
                       {m.days.map((x) => (
-                        <td key={x.d} className={cls('mx-cell', `st-${x.s}`, x.s !== 'future' && 'mx-click')} title={`${x.d}: ${t('status.' + x.s)}${x.s === 'late' ? ` (${x.l} min)` : ''}`}
+                        <td key={x.d} className={cls('mx-cell', `st-${x.s}`, `${month}-${String(x.d).padStart(2, '0')}` < today && 'is-past', x.s !== 'future' && 'mx-click')} title={`${x.d}: ${t('status.' + x.s)}${x.s === 'late' ? ` (${x.l} min)` : ''}`}
                           onClick={() => x.s !== 'future' && openDay(m.member_id, x.d)}>
                           {x.s === 'late' ? x.l : CELL[x.s]}
                         </td>
@@ -620,6 +621,7 @@ function Monthly() {
             <span className="legend-item"><i className="legend-sw st-absent">✕</i>{t('status.absent')}</span>
             <span className="legend-item"><i className="legend-sw st-excused">S</i>{t('status.excused')}</span>
             <span className="legend-item"><i className="legend-sw st-holiday">★</i>{t('status.holiday')}</span>
+            <span className="legend-item"><i className="legend-sw st-off" />{t('status.off')}</span>
           </div>
         </>
       )}

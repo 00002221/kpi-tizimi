@@ -66,7 +66,7 @@ export default function Tasks() {
       </div>
       {error && <Alert kind="error">{error}</Alert>}
       {!tasks ? <Spinner /> : tasks.length === 0 ? (
-        <Empty title={t('task.empty_admin')} action={active.length ? <Button onClick={() => setEdit({})}>{t('task.new')}</Button> : null} />
+        <Empty title={t('task.empty_admin')} />
       ) : (<>
         <div className="m-list only-mobile">
           {tasks.map((x) => {

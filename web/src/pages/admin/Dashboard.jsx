@@ -111,7 +111,7 @@ export default function Dashboard() {
 
       <div className="tiles">
         {tiles.map((x) => (
-          <Link key={x.key} to={x.f === 'all' ? '/attendance' : `/attendance?f=${x.f}`} className={`tile tile-${x.key}`}>
+          <Link key={x.key} to={x.f === 'all' ? '/attendance' : `/attendance?f=${x.f}`} className={`tile tile-${x.key}${x.value === 0 && x.key !== 'expected' ? ' tile-zero' : ''}`}>
             <span className="tile-num">{x.value}</span>
             <span className="tile-label">{x.label}</span>
           </Link>

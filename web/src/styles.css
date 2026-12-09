@@ -789,3 +789,19 @@ a.tile:hover { transform: translateY(-1px); }
 .mini-tile small.of { font-size: 18px; color: var(--muted); font-weight: 600; }
 .week-card .calendar { gap: 0; }
 .week-card .cal-day { aspect-ratio: auto; min-height: 48px; }
+
+/* ===== Kompyuter: dizayn tuzatishlari ===== */
+/* Oylik davomat jadvali 31 kunga sig'sin */
+@media (min-width: 861px) {
+  .matrix th, .matrix td { padding: 6px 2px; }
+  .matrix th.num { white-space: normal; line-height: 1.15; max-width: 54px; font-size: 11.5px; vertical-align: bottom; }
+  .matrix .sticky-col { min-width: 150px; }
+  .mx-day { min-width: 22px; }
+}
+.mx-cell.st-off.is-past { background: #ECEEF3; }
+/* Nolga teng plitka — xira, e'tibor tortmasin */
+.tile.tile-zero { background: #E6E8F0 !important; color: var(--ink-2) !important; }
+/* Parol/token maydoni yonida tugma */
+.input-with-btn { position: relative; display: flex; align-items: center; }
+.input-with-btn input { flex: 1; padding-right: 92px; }
+.input-with-btn .link-btn { position: absolute; right: 8px; background: none; border: 0; color: var(--lapis); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 6px 8px; }
