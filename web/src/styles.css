@@ -866,3 +866,7 @@ a.tile:hover { transform: translateY(-1px); }
     background: linear-gradient(to bottom, transparent, var(--paper) 22px);
   }
 }
+
+/* Profil: Telegram holati; Sozlamalar: shaxsiy xabarlar bo'limi */
+.tg-status { margin: 0; }
+.tg-sub { margin: 20px 0 4px; font-size: 16px; }

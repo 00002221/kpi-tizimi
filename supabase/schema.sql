@@ -237,7 +237,7 @@ create table if not exists public.tg_outbox (
 
 -- Ilova bazaning versiyasini tekshiradi (sayt yangi, baza eski bo'lib qolmasligi uchun)
 create or replace function public.schema_version() returns int
-language sql immutable as $$ select 6 $$;
+language sql immutable as $$ select 11 $$;
 
 create or replace function public.my_company_id() returns uuid
 language sql stable security definer set search_path = public as $$
@@ -395,6 +395,9 @@ begin
   if tg_op = 'UPDATE' then
     new.user_id := old.user_id;
     new.company_id := old.company_id;
+    if new.tg_user_id is distinct from old.tg_user_id and new.tg_user_id is not null and auth.uid() is not null then
+      new.tg_user_id := old.tg_user_id;
+    end if;
     if old.role = 'admin' and old.status = 'active'
        and (new.role <> 'admin' or new.status <> 'active')
        and not exists (select 1 from members where company_id = old.company_id and id <> old.id
@@ -1506,6 +1509,367 @@ revoke execute on function public.check_join_code(text) from public;
 grant execute on function public.check_join_code(text) to anon, authenticated;
 
 -- =====================================================================
+--  v11: TELEGRAM BOT — xodimga shaxsiy xabarlar va avtomatik kirish
+--  Xodim bot ichida («📍 Keldim» tugmasi) bir marta kirsa, Telegram'i akkauntiga ulanadi.
+--  Ulangan xodim: kelish/ketish tasdig'i, ertalabki va kechki eslatma, avans, bayram va oy yakuni xabarlarini oladi;
+--  botdan kirganda parol so'ralmaydi (tg-auth funksiyasi Telegram imzosini tekshiradi).
+-- =====================================================================
+
+alter table public.members          add column if not exists tg_user_id bigint;      -- Telegram foydalanuvchi id (shaxsiy chat id)
+alter table public.members          add column if not exists tg_notify  boolean not null default true; -- xodim o'zi o'chira oladi
+create unique index if not exists members_tg_user_uq on public.members(company_id, tg_user_id) where tg_user_id is not null;
+
+alter table public.company_telegram add column if not exists bot_username          text;
+alter table public.company_telegram add column if not exists getme_req             bigint;   -- getMe so'rovi (bot nomini olish)
+alter table public.company_telegram add column if not exists personal_notify       boolean not null default true;
+alter table public.company_telegram add column if not exists personal_month_report boolean not null default true;
+
+-- Bir xil eslatma ikki marta ketmasligi uchun
+create table if not exists public.tg_personal_log (
+  member_id uuid not null references public.members(id) on delete cascade,
+  kind      text not null,
+  day       date not null,
+  sent_at   timestamptz not null default now(),
+  primary key (member_id, kind, day)
+);
+alter table public.tg_personal_log enable row level security;  -- siyosat yo'q: faqat server funksiyalari
+revoke all on public.tg_personal_log from anon, authenticated;
+
+
+-- Bot ichida ochiladigan sayt manzili (kompaniya belgisi bilan — tg-auth qaysi bot ekanini biladi)
+create or replace function public.tg_app_url(p_company uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select rtrim(coalesce((select app_url from platform_settings limit 1), 'https://kpihub.uz'), '/') || '/?tgc=' || p_company
+$$;
+revoke execute on function public.tg_app_url(uuid) from public, anon, authenticated;
+
+create or replace function public.tg_money(p numeric, p_currency text, p_lang text) returns text
+language sql immutable as $$
+  select replace(to_char(round(p), 'FM999,999,999,990'), ',', ' ') || ' ' ||
+         case when p_currency = 'UZS' then case p_lang when 'ru' then 'сум' when 'en' then 'UZS' else 'so''m' end else p_currency end
+$$;
+
+create or replace function public.tg_dur(p_min int, p_lang text) returns text
+language sql immutable as $$
+  select case
+    when p_min >= 60 then (p_min / 60) || case p_lang when 'ru' then ' ч' when 'en' then ' h' else ' soat' end
+                       || case when p_min % 60 > 0 then ' ' || (p_min % 60) || case p_lang when 'ru' then ' мин' when 'en' then ' min' else ' daqiqa' end else '' end
+    else p_min || case p_lang when 'ru' then ' мин' when 'en' then ' min' else ' daqiqa' end end
+$$;
+
+-- Xodimga shaxsiy xabar (ixtiyoriy tugma bilan — tugma saytni bot ichida ochadi)
+create or replace function public.tg_member_send(p_member uuid, p_text text, p_button text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare m members; t company_telegram; v_body jsonb;
+begin
+  select * into m from members where id = p_member;
+  if m.id is null or m.tg_user_id is null or not m.tg_notify or m.status <> 'active' then return; end if;
+  select * into t from company_telegram where company_id = m.company_id;
+  if t.company_id is null or coalesce(t.bot_token, '') = '' or not t.personal_notify then return; end if;
+  v_body := jsonb_build_object('chat_id', m.tg_user_id, 'text', p_text, 'disable_web_page_preview', true);
+  if p_button is not null then
+    v_body := v_body || jsonb_build_object('reply_markup', jsonb_build_object('inline_keyboard',
+      jsonb_build_array(jsonb_build_array(jsonb_build_object('text', p_button,
+        'web_app', jsonb_build_object('url', tg_app_url(m.company_id)))))));
+  end if;
+  perform net.http_post(
+    url := 'https://api.telegram.org/bot' || t.bot_token || '/sendMessage',
+    body := v_body,
+    headers := '{"Content-Type": "application/json"}'::jsonb,
+    timeout_milliseconds := 20000
+  );
+exception when others then
+  raise warning 'tg_member_send: %', sqlerrm;
+end $$;
+revoke execute on function public.tg_member_send(uuid, text, text) from public, anon, authenticated;
+
+-- Bot tokeni saqlanganda: «📍 Keldim» menyu tugmasini qo'yish va bot nomini so'rash
+create or replace function public.company_telegram_bot_setup() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c companies;
+begin
+  if coalesce(new.bot_token, '') = '' then new.bot_username := null; return new; end if;
+  if tg_op = 'UPDATE' and new.bot_token is not distinct from old.bot_token then return new; end if;
+  -- upsert (saqlash) avval INSERT sifatida keladi — qator bor bo'lsa, UPDATE qismi hal qiladi
+  if tg_op = 'INSERT' and exists (select 1 from company_telegram where company_id = new.company_id) then return new; end if;
+  select * into c from companies where id = new.company_id;
+  perform net.http_post(
+    url := 'https://api.telegram.org/bot' || new.bot_token || '/setChatMenuButton',
+    body := jsonb_build_object('menu_button', jsonb_build_object('type', 'web_app',
+      'text', case c.default_lang when 'ru' then '📍 Пришёл' when 'en' then '📍 Check in' else '📍 Keldim' end,
+      'web_app', jsonb_build_object('url', tg_app_url(new.company_id)))),
+    headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
+  new.bot_username := null;
+  new.getme_req := net.http_post(
+    url := 'https://api.telegram.org/bot' || new.bot_token || '/getMe',
+    body := '{}'::jsonb, headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
+  return new;
+exception when others then
+  raise warning 'company_telegram_bot_setup: %', sqlerrm;
+  return new;
+end $$;
+drop trigger if exists company_telegram_bot_setup_trg on public.company_telegram;
+create trigger company_telegram_bot_setup_trg before insert or update of bot_token on public.company_telegram
+  for each row execute function public.company_telegram_bot_setup();
+
+-- Xodimning Telegram holati (Profil sahifasi uchun)
+create or replace function public.my_telegram() returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare m members; t company_telegram; v_name text;
+begin
+  select * into m from members where user_id = auth.uid();
+  if m.id is null then raise exception 'NOT_ACTIVE'; end if;
+  select * into t from company_telegram where company_id = m.company_id;
+  if coalesce(t.bot_token, '') <> '' and t.bot_username is null and t.getme_req is not null then
+    begin
+      execute 'select content::jsonb -> ''result'' ->> ''username'' from net._http_response where id = $1' into v_name using t.getme_req;
+      if v_name is not null then update company_telegram set bot_username = v_name where company_id = m.company_id; t.bot_username := v_name; end if;
+    exception when others then null; end;
+  end if;
+  return jsonb_build_object(
+    'bot', case when coalesce(t.bot_token, '') <> '' then t.bot_username end,
+    'available', coalesce(t.bot_token, '') <> '' and coalesce(t.personal_notify, false),
+    'linked', m.tg_user_id is not null,
+    'notify', m.tg_notify);
+end $$;
+revoke execute on function public.my_telegram() from public, anon;
+
+create or replace function public.tg_set_notify(p_on boolean) returns void
+language sql security definer set search_path = public as $$
+  update members set tg_notify = coalesce(p_on, true) where user_id = auth.uid()
+$$;
+revoke execute on function public.tg_set_notify(boolean) from public, anon;
+
+create or replace function public.tg_unlink() returns void
+language sql security definer set search_path = public as $$
+  update members set tg_user_id = null where user_id = auth.uid()
+$$;
+revoke execute on function public.tg_unlink() from public, anon;
+
+-- Kelish/ketish tasdig'i — xodimning o'ziga
+create or replace function public.attendance_personal_notify() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c companies; m members; v_time text; v_lang text; v_msg text;
+begin
+  select * into m from members where id = new.member_id;
+  if m.tg_user_id is null or not m.tg_notify then return new; end if;
+  if new.edited_by is not null then return new; end if;   -- admin qo'lda kiritgan — xodimga xabar shart emas
+  select * into c from companies where id = new.company_id;
+  v_lang := c.default_lang;
+
+  if new.check_in_at is not null and (tg_op = 'INSERT' or old.check_in_at is null) then
+    v_time := to_char(new.check_in_at at time zone c.timezone, 'HH24:MI');
+    v_msg := case when new.status = 'late' then case v_lang
+        when 'ru' then '⏰ Приход отмечен: ' || v_time || E'.\nОпоздание: ' || tg_dur(new.late_minutes, v_lang) || '.'
+        when 'en' then '⏰ Checked in at ' || v_time || E'.\nLate by ' || tg_dur(new.late_minutes, v_lang) || '.'
+        else '⏰ Kelganingiz belgilandi: ' || v_time || E'.\nKechikish: ' || tg_dur(new.late_minutes, v_lang) || '.' end
+      else case v_lang
+        when 'ru' then '✅ Приход отмечен: ' || v_time || '. Вовремя — спасибо!'
+        when 'en' then '✅ Checked in at ' || v_time || '. On time — thank you!'
+        else '✅ Kelganingiz belgilandi: ' || v_time || '. Vaqtida — rahmat!' end end;
+    perform tg_member_send(m.id, v_msg);
+  end if;
+
+  if tg_op = 'UPDATE' and new.check_out_at is not null and old.check_out_at is null and not coalesce(new.check_out_auto, false) then
+    v_time := to_char(new.check_out_at at time zone c.timezone, 'HH24:MI');
+    v_msg := case v_lang
+      when 'ru' then '🏁 Уход отмечен: ' || v_time || '.' || coalesce(E'\nОтработано сегодня: ' || tg_dur(new.worked_minutes, v_lang) || '.', '')
+                     || case when new.early_leave_minutes > 0 then E'\nРаньше окончания на ' || tg_dur(new.early_leave_minutes, v_lang) || '.' else '' end
+      when 'en' then '🏁 Checked out at ' || v_time || '.' || coalesce(E'\nWorked today: ' || tg_dur(new.worked_minutes, v_lang) || '.', '')
+                     || case when new.early_leave_minutes > 0 then E'\n' || tg_dur(new.early_leave_minutes, v_lang) || ' before the end of work.' else '' end
+      else '🏁 Ketganingiz belgilandi: ' || v_time || '.' || coalesce(E'\nBugun ishlagan vaqtingiz: ' || tg_dur(new.worked_minutes, v_lang) || '.', '')
+           || case when new.early_leave_minutes > 0 then E'\nIsh tugashidan ' || tg_dur(new.early_leave_minutes, v_lang) || ' erta.' else '' end end;
+    perform tg_member_send(m.id, v_msg);
+  end if;
+  return new;
+exception when others then
+  raise warning 'attendance_personal_notify: %', sqlerrm;
+  return new;
+end $$;
+drop trigger if exists attendance_personal_notify_trg on public.attendance;
+create trigger attendance_personal_notify_trg after insert or update of check_in_at, check_out_at on public.attendance
+  for each row execute function public.attendance_personal_notify();
+
+-- Avans berilganda — xodimga
+create or replace function public.advance_personal_notify() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c companies; v_lang text; v_month text;
+begin
+  select * into c from companies where id = new.company_id;
+  v_lang := c.default_lang;
+  v_month := (case v_lang
+    when 'ru' then array['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь']
+    when 'en' then array['January','February','March','April','May','June','July','August','September','October','November','December']
+    else array['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'] end)
+    [extract(month from new.given_on)::int];
+  perform tg_member_send(new.member_id, case v_lang
+    when 'ru' then '💵 Вам выдан аванс: ' || tg_money(new.amount, c.currency, v_lang) || ' (' || to_char(new.given_on, 'DD.MM.YYYY') || E').\nСумма будет вычтена из зарплаты за ' || v_month || '.'
+                   || coalesce(E'\nКомментарий: ' || nullif(trim(new.note), ''), '')
+    when 'en' then '💵 You received an advance: ' || tg_money(new.amount, c.currency, v_lang) || ' (' || to_char(new.given_on, 'DD.MM.YYYY') || E').\nIt will be deducted from your ' || v_month || ' salary.'
+                   || coalesce(E'\nNote: ' || nullif(trim(new.note), ''), '')
+    else '💵 Sizga avans berildi: ' || tg_money(new.amount, c.currency, v_lang) || ' (' || to_char(new.given_on, 'DD.MM.YYYY') || E').\nBu summa ' || v_month || ' oyligidan ayriladi.'
+         || coalesce(E'\nIzoh: ' || nullif(trim(new.note), ''), '') end);
+  return new;
+exception when others then
+  raise warning 'advance_personal_notify: %', sqlerrm;
+  return new;
+end $$;
+drop trigger if exists advance_personal_notify_trg on public.advances;
+create trigger advance_personal_notify_trg after insert on public.advances
+  for each row execute function public.advance_personal_notify();
+
+-- Oy yakuni: o'tgan oy bo'yicha har bir ulangan xodimga (month_report admin nomidan hisoblanadi)
+create or replace function public.tg_send_month_reports(p_company uuid, p_month date) returns int
+language plpgsql security definer set search_path = public as $$
+declare c companies; r record; v_admin uuid; v_lang text; v_mname text; v_adv numeric; v_msg text; v_n int := 0;
+begin
+  select * into c from companies where id = p_company;
+  select user_id into v_admin from members where company_id = p_company and role = 'admin' and status = 'active' order by created_at limit 1;
+  if v_admin is null then return 0; end if;
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  v_lang := c.default_lang;
+  v_mname := (case v_lang
+    when 'ru' then array['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь']
+    when 'en' then array['January','February','March','April','May','June','July','August','September','October','November','December']
+    else array['Yanvar','Fevral','Mart','Aprel','May','Iyun','Iyul','Avgust','Sentabr','Oktabr','Noyabr','Dekabr'] end)
+    [extract(month from p_month)::int];
+
+  for r in
+    select mr.*, m.tg_user_id from month_report(p_month) mr join members m on m.id = mr.member_id
+     where m.tg_user_id is not null and m.tg_notify and m.status = 'active' and mr.planned_days > 0
+  loop
+    insert into tg_personal_log (member_id, kind, day) values (r.member_id, 'month', date_trunc('month', p_month)::date)
+      on conflict do nothing;
+    continue when not found;
+    select coalesce(sum(amount), 0) into v_adv from advances
+     where member_id = r.member_id and given_on >= date_trunc('month', p_month)::date
+       and given_on < (date_trunc('month', p_month) + interval '1 month')::date;
+    v_msg := case v_lang
+      when 'ru' then '📊 Итоги месяца: ' || v_mname || ' ' || extract(year from p_month)
+        || E'\n\nРабочих дней: ' || r.planned_days
+        || E'\n✅ Вовремя: ' || r.on_time_days
+        || E'\n⏰ Опозданий: ' || r.late_days || case when r.late_minutes > 0 then ' (' || tg_dur(r.late_minutes, v_lang) || ')' else '' end
+        || E'\n❌ Пропусков: ' || r.absent_days
+        || coalesce(E'\nKPI: ' || round(r.kpi) || '%', '')
+        || case when r.base_salary > 0 then
+             E'\n\nНачислено: ' || tg_money(r.salary, c.currency, v_lang)
+             || case when v_adv > 0 then E'\nАванс: −' || tg_money(v_adv, c.currency, v_lang) else '' end
+             || E'\nК выплате: ' || tg_money(greatest(0, r.salary - v_adv), c.currency, v_lang)
+             || E'\n\nОкончательную сумму утверждает руководство.' else '' end
+      when 'en' then '📊 Month summary: ' || v_mname || ' ' || extract(year from p_month)
+        || E'\n\nWork days: ' || r.planned_days
+        || E'\n✅ On time: ' || r.on_time_days
+        || E'\n⏰ Late: ' || r.late_days || case when r.late_minutes > 0 then ' (' || tg_dur(r.late_minutes, v_lang) || ')' else '' end
+        || E'\n❌ Absent: ' || r.absent_days
+        || coalesce(E'\nKPI: ' || round(r.kpi) || '%', '')
+        || case when r.base_salary > 0 then
+             E'\n\nCalculated salary: ' || tg_money(r.salary, c.currency, v_lang)
+             || case when v_adv > 0 then E'\nAdvance: −' || tg_money(v_adv, c.currency, v_lang) else '' end
+             || E'\nTo be paid: ' || tg_money(greatest(0, r.salary - v_adv), c.currency, v_lang)
+             || E'\n\nThe final amount is approved by management.' else '' end
+      else '📊 ' || v_mname || ' ' || extract(year from p_month) || ' — oy yakuni'
+        || E'\n\nIsh kunlari: ' || r.planned_days
+        || E'\n✅ Vaqtida: ' || r.on_time_days
+        || E'\n⏰ Kechikkan: ' || r.late_days || case when r.late_minutes > 0 then ' (jami ' || tg_dur(r.late_minutes, v_lang) || ')' else '' end
+        || E'\n❌ Kelmagan: ' || r.absent_days
+        || coalesce(E'\nKPI: ' || round(r.kpi) || '%', '')
+        || case when r.base_salary > 0 then
+             E'\n\nHisoblangan oylik: ' || tg_money(r.salary, c.currency, v_lang)
+             || case when v_adv > 0 then E'\nAvans: −' || tg_money(v_adv, c.currency, v_lang) else '' end
+             || E'\nQo''lga: ' || tg_money(greatest(0, r.salary - v_adv), c.currency, v_lang)
+             || E'\n\nYakuniy summani rahbariyat tasdiqlaydi.' else '' end end;
+    perform tg_member_send(r.member_id, v_msg);
+    v_n := v_n + 1;
+  end loop;
+  return v_n;
+end $$;
+revoke execute on function public.tg_send_month_reports(uuid, date) from public, anon, authenticated;
+
+-- Eslatmalar (pg_cron har 5 daqiqada): ertalab, kechqurun, bayram oldidan, oy yakuni
+create or replace function public.run_personal_reminders() returns void
+language plpgsql security definer set search_path = public as $$
+declare co record; r record; v_now timestamp; v_date date; v_tom date; v_hol text; v_lang text;
+begin
+  for co in
+    select c.*, t.personal_month_report
+      from companies c join company_telegram t on t.company_id = c.id
+     where c.status = 'active' and coalesce(t.bot_token, '') <> '' and t.personal_notify
+       and exists (select 1 from members m where m.company_id = c.id and m.tg_user_id is not null)
+  loop
+    v_now := now() at time zone co.timezone;
+    v_date := v_now::date;
+    v_lang := co.default_lang;
+
+    -- 1) Ertalab: ish boshlanganiga 5 daqiqa bo'ldi, «Keldim» yo'q (3 soatgacha)
+    if not exists (select 1 from holidays h where h.company_id = co.id and h.day = v_date) then
+      for r in
+        select m.id, s.work_start from members m join member_schedule s on s.member_id = m.id
+         where m.company_id = co.id and m.status = 'active' and m.track_attendance and m.tg_user_id is not null and m.tg_notify
+           and m.start_date <= v_date and extract(isodow from v_date)::int = any(s.work_days)
+           and v_now::time >= s.work_start + interval '5 minutes'
+           and v_now::time <  s.work_start + interval '3 hours'
+           and s.work_start < time '21:00'
+           and not exists (select 1 from attendance a where a.member_id = m.id and a.work_date = v_date
+                            and (a.check_in_at is not null or a.status = 'excused'))
+      loop
+        insert into tg_personal_log (member_id, kind, day) values (r.id, 'morning', v_date) on conflict do nothing;
+        continue when not found;
+        perform tg_member_send(r.id, case v_lang
+          when 'ru' then '🔔 Рабочий день начался в ' || to_char(r.work_start, 'HH24:MI') || E'.\nЕсли вы уже на работе — отметьте приход.'
+          when 'en' then '🔔 Work started at ' || to_char(r.work_start, 'HH24:MI') || E'.\nIf you are already at work, please check in.'
+          else '🔔 Ish ' || to_char(r.work_start, 'HH24:MI') || E' da boshlandi.\nIshxonada bo''lsangiz, kelganingizni belgilang.' end,
+          case v_lang when 'ru' then '📍 Пришёл' when 'en' then '📍 Check in' else '📍 Keldim' end);
+      end loop;
+    end if;
+
+    -- 2) Kechqurun: ish tugaganiga 15 daqiqa bo'ldi, «Ketdim» bosilmagan
+    for r in
+      select m.id, s.work_end from attendance a
+        join members m on m.id = a.member_id join member_schedule s on s.member_id = m.id
+       where a.company_id = co.id and a.work_date = v_date and m.status = 'active' and m.tg_user_id is not null and m.tg_notify
+         and a.check_in_at is not null and a.check_out_at is null
+         and s.work_end > s.work_start and s.work_end < time '23:00'
+         and v_now::time >= s.work_end + interval '15 minutes'
+         and (a.check_in_at at time zone co.timezone)::time < s.work_end
+    loop
+      insert into tg_personal_log (member_id, kind, day) values (r.id, 'evening', v_date) on conflict do nothing;
+      continue when not found;
+      perform tg_member_send(r.id, case v_lang
+        when 'ru' then '🏁 Рабочий день закончился в ' || to_char(r.work_end, 'HH24:MI') || E'.\nУходите — не забудьте отметить «Ушёл». Иначе в полночь день закроется автоматически.'
+        when 'en' then '🏁 Work ended at ' || to_char(r.work_end, 'HH24:MI') || E'.\nLeaving? Don''t forget to check out, otherwise the day closes automatically at midnight.'
+        else '🏁 Ish ' || to_char(r.work_end, 'HH24:MI') || E' da tugadi.\nKetayotgan bo''lsangiz, «Ketdim» ni bosing. Aks holda kun yarim tunda avtomatik yopiladi.' end,
+        case v_lang when 'ru' then '🏁 Ушёл' when 'en' then '🏁 Check out' else '🏁 Ketdim' end);
+    end loop;
+
+    -- 3) Bayram oldidan: ertaga dam olish kuni (bugun 17:00 dan keyin, bugun o'zi bayram bo'lmasa)
+    v_tom := v_date + 1;
+    select name into v_hol from holidays where company_id = co.id and day = v_tom;
+    if found and v_now::time >= time '17:00'
+       and not exists (select 1 from holidays h where h.company_id = co.id and h.day = v_date) then
+      for r in
+        select m.id from members m join member_schedule s on s.member_id = m.id
+         where m.company_id = co.id and m.status = 'active' and m.tg_user_id is not null and m.tg_notify
+           and extract(isodow from v_tom)::int = any(s.work_days)
+      loop
+        insert into tg_personal_log (member_id, kind, day) values (r.id, 'holiday', v_tom) on conflict do nothing;
+        continue when not found;
+        perform tg_member_send(r.id, case v_lang
+          when 'ru' then '🎉 Завтра, ' || to_char(v_tom, 'DD.MM') || ', — выходной' || coalesce(': ' || nullif(trim(v_hol), ''), '') || E'.\nПриходить на работу не нужно.'
+          when 'en' then '🎉 Tomorrow, ' || to_char(v_tom, 'DD.MM') || ', is a day off' || coalesce(': ' || nullif(trim(v_hol), ''), '') || E'.\nNo need to come to work.'
+          else '🎉 Ertaga, ' || to_char(v_tom, 'DD.MM') || ' — dam olish kuni' || coalesce(': ' || nullif(trim(v_hol), ''), '') || E'.\nIshga kelish shart emas.' end);
+      end loop;
+    end if;
+
+    -- 4) Oy yakuni: har oyning 1-kuni 10:00 dan keyin, o'tgan oy bo'yicha
+    if co.personal_month_report and extract(day from v_date) = 1 and v_now::time >= time '10:00' then
+      perform tg_send_month_reports(co.id, (v_date - 1));
+    end if;
+  end loop;
+end $$;
+revoke execute on function public.run_personal_reminders() from public, anon, authenticated;
+
+-- =====================================================================
 --  KUNLIK TELEGRAM HISOBOTI UCHUN JADVAL (pg_cron)
 --  Agar xato bersa: Dashboard → Database → Extensions → "pg_cron" ni yoqing va shu blokni qayta ishga tushiring.
 -- =====================================================================
@@ -1515,6 +1879,8 @@ do $$ begin
   perform cron.schedule('kpi-daily-summary', '*/10 * * * *', 'select public.send_daily_summaries()');
   perform cron.unschedule(jobid) from cron.job where jobname = 'kpi-checkout-tasks';
   perform cron.schedule('kpi-checkout-tasks', '*/10 * * * *', 'select public.run_checkout_tasks()');
+  perform cron.unschedule(jobid) from cron.job where jobname = 'kpi-personal-reminders';
+  perform cron.schedule('kpi-personal-reminders', '*/5 * * * *', 'select public.run_personal_reminders()');
 exception when others then
   raise notice 'pg_cron sozlanmadi: %', sqlerrm;
 end $$;

@@ -45,3 +45,39 @@ export function telegramLocation() {
     else lm.init(ask)
   })
 }
+
+// Bot qaysi kompaniyaniki — menyu tugmasi manzilida ?tgc=<kompaniya> bo'ladi
+export function tgCompany() {
+  try {
+    const q = new URLSearchParams(window.location.search).get('tgc')
+    if (q) sessionStorage.setItem('tgc', q)
+    return q || sessionStorage.getItem('tgc')
+  } catch { return null }
+}
+
+export const canTelegramLogin = () => inTelegram() && Boolean(tgCompany())
+
+// Telegram'i ulangan xodim — parolsiz kirish. Muvaffaqiyatli bo'lsa true.
+export async function telegramLogin(supabase) {
+  try {
+    const { data, error } = await supabase.functions.invoke('tg-auth', {
+      body: { action: 'login', initData: tg().initData, company: tgCompany() },
+    })
+    if (error || !data?.token_hash) return false
+    const { error: e2 } = await supabase.auth.verifyOtp({ token_hash: data.token_hash, type: 'email' })
+    return !e2
+  } catch { return false }
+}
+
+// Kirgan xodimning Telegram'ini akkauntiga ulash (bot ichida birinchi kirishda)
+export async function telegramLink(supabase) {
+  try {
+    const { data, error } = await supabase.functions.invoke('tg-auth', {
+      body: { action: 'link', initData: tg().initData, company: tgCompany() },
+    })
+    if (error || !data?.ok) return false
+    // Bot xodimga yoza olishi uchun ruxsat (oldin berilgan bo'lsa, so'ralmaydi)
+    if (!data.already && tg()?.isVersionAtLeast?.('6.9')) tg().requestWriteAccess?.()
+    return true
+  } catch { return false }
+}
