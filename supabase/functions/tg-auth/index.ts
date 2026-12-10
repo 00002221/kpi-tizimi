@@ -1,6 +1,7 @@
 // Telegram bot ichidagi sayt (Mini App) uchun:
 //   login — Telegram'i ulangan xodimni parolsiz kiritadi
 //   link  — kirgan xodimning Telegram'ini akkauntiga ulaydi
+//   phone — Telegram raqami tizimdagi raqamga mos kelsa: ulaydi va kiritadi
 // Ikkalasida ham Telegram imzosi (initData) kompaniya boti tokeni bilan tekshiriladi — soxtalashtirib bo'lmaydi.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -28,8 +29,9 @@ async function hmac(keyBytes: Uint8Array, msg: string) {
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
 
 // https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
-async function verifyInitData(initData: string, botToken: string): Promise<{ id: number; first_name?: string } | null> {
-  const p = new URLSearchParams(initData)
+// Telegram imzolagan satr (initData yoki requestContact javobi) — imzo to'g'ri va 1 kundan eski bo'lmasa, maydonlari qaytadi
+async function verifySigned(raw: string, botToken: string): Promise<URLSearchParams | null> {
+  const p = new URLSearchParams(raw)
   const hash = p.get('hash')
   if (!hash) return null
   p.delete('hash')
@@ -41,11 +43,25 @@ async function verifyInitData(initData: string, botToken: string): Promise<{ id:
   for (let i = 0; i < calc.length; i++) diff |= calc.charCodeAt(i) ^ hash.charCodeAt(i)
   if (diff !== 0) return null
   const authDate = Number(p.get('auth_date') ?? 0)
-  if (!authDate || Date.now() / 1000 - authDate > 86400) return null // imzo 1 kundan eski bo'lmasin
-  try {
-    const user = JSON.parse(p.get('user') ?? 'null')
-    return user?.id ? user : null
-  } catch { return null }
+  if (!authDate || Date.now() / 1000 - authDate > 86400) return null
+  return p
+}
+const field = (p: URLSearchParams, k: string) => { try { return JSON.parse(p.get(k) ?? 'null') } catch { return null } }
+
+async function verifyInitData(initData: string, botToken: string): Promise<{ id: number; first_name?: string } | null> {
+  const p = await verifySigned(initData, botToken)
+  const user = p && field(p, 'user')
+  return user?.id ? user : null
+}
+
+const digits9 = (v: unknown) => String(v ?? '').replace(/\D/g, '').slice(-9)
+
+async function magicToken(userId: string) {
+  const { data: u } = await db.auth.admin.getUserById(userId)
+  const email = u?.user?.email
+  if (!email) return null
+  const { data: link, error } = await db.auth.admin.generateLink({ type: 'magiclink', email })
+  return error ? null : link?.properties?.hashed_token ?? null
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -56,10 +72,19 @@ const WELCOME: Record<string, (n: string) => string> = {
   en: (n) => `✅ Telegram connected, ${n}!\n\nYou'll get check-in/out confirmations, reminders, advances and monthly summaries here. The «📍 Check in» button signs you in without a password.\n\nYou can turn notifications off under Profile.`,
 }
 
+async function welcome(botToken: string, company: string, chatId: number, name: string) {
+  const { data: c } = await db.from('companies').select('default_lang').eq('id', company).maybeSingle()
+  const text = (WELCOME[c?.default_lang ?? 'uz'] ?? WELCOME.uz)(name)
+  await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text }),
+  }).catch(() => null)
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return reply({ error: 'method' }, 405)
-  const { action, initData, company } = await req.json().catch(() => ({}))
+  const { action, initData, company, contact } = await req.json().catch(() => ({}))
   if (typeof initData !== 'string' || initData.length > 4096 || typeof company !== 'string' || !UUID.test(company)) {
     return reply({ error: 'bad_request' }, 400)
   }
@@ -73,12 +98,9 @@ Deno.serve(async (req) => {
     const { data: m } = await db.from('members').select('user_id')
       .eq('company_id', company).eq('tg_user_id', tgUser.id).eq('status', 'active').maybeSingle()
     if (!m) return reply({ error: 'not_linked' }, 404)
-    const { data: u } = await db.auth.admin.getUserById(m.user_id)
-    const email = u?.user?.email
-    if (!email) return reply({ error: 'no_email' }, 404)
-    const { data: link, error } = await db.auth.admin.generateLink({ type: 'magiclink', email })
-    if (error || !link?.properties?.hashed_token) return reply({ error: 'link_failed' }, 500)
-    return reply({ token_hash: link.properties.hashed_token })
+    const token_hash = await magicToken(m.user_id)
+    if (!token_hash) return reply({ error: 'link_failed' }, 500)
+    return reply({ token_hash })
   }
 
   if (action === 'link') {
@@ -95,13 +117,34 @@ Deno.serve(async (req) => {
     const { error } = await db.from('members').update({ tg_user_id: tgUser.id }).eq('id', m.id)
     if (error) return reply({ error: 'db' }, 500)
 
-    const { data: c } = await db.from('companies').select('default_lang').eq('id', company).maybeSingle()
-    const text = (WELCOME[c?.default_lang ?? 'uz'] ?? WELCOME.uz)(m.full_name)
-    await fetch(`https://api.telegram.org/bot${tg.bot_token}/sendMessage`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: tgUser.id, text }),
-    }).catch(() => null)
+    await welcome(tg.bot_token, company, tgUser.id, m.full_name)
     return reply({ ok: true })
+  }
+
+  // Telefon raqam bilan kirish: Telegram ulashgan raqam (imzolangan) xodimning tizimdagi raqamiga mos kelsa — ulanadi va kiradi.
+  // Javob har doim 200: xato kodi «error» maydonida (sayt xodimga tushunarli matn ko'rsatadi)
+  if (action === 'phone') {
+    if (typeof contact !== 'string' || contact.length > 4096) return reply({ error: 'bad_request' }, 400)
+    const cp = await verifySigned(contact, tg.bot_token)
+    const c = cp && field(cp, 'contact')
+    if (!c?.phone_number || Number(c.user_id) !== tgUser.id) return reply({ error: 'bad_contact' })
+    const phone = digits9(c.phone_number)
+    if (phone.length < 9) return reply({ error: 'bad_contact' })
+    const { data: list } = await db.from('members').select('id, user_id, full_name, phone, tg_user_id')
+      .eq('company_id', company).eq('status', 'active')
+    const found = (list ?? []).filter((x) => digits9(x.phone) === phone)
+    if (found.length === 0) return reply({ error: 'phone_not_found' })
+    if (found.length > 1) return reply({ error: 'phone_many' })
+    const m = found[0]
+    if (m.tg_user_id !== tgUser.id) {
+      await db.from('members').update({ tg_user_id: null }).eq('company_id', company).eq('tg_user_id', tgUser.id).neq('id', m.id)
+      const { error } = await db.from('members').update({ tg_user_id: tgUser.id }).eq('id', m.id)
+      if (error) return reply({ error: 'db' })
+      await welcome(tg.bot_token, company, tgUser.id, m.full_name)
+    }
+    const token_hash = await magicToken(m.user_id)
+    if (!token_hash) return reply({ error: 'link_failed' })
+    return reply({ token_hash })
   }
 
   return reply({ error: 'bad_action' }, 400)

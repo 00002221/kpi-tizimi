@@ -4,6 +4,7 @@ import { supabase } from '../../supabase.js'
 import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Button, Field, LangSwitch } from '../../components/ui.jsx'
 import { errorText } from '../../lib/utils.js'
+import { canPhoneLogin, telegramPhoneLogin } from '../../lib/telegram.js'
 
 export function AuthLayout({ title, sub, children, footer }) {
   return (
@@ -30,6 +31,19 @@ export function Login() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [forgot, setForgot] = useState(false)
+  const [phoneBusy, setPhoneBusy] = useState(false)
+  const [phoneError, setPhoneError] = useState(null)
+  const phoneOk = canPhoneLogin()
+
+  // Bot ichida: Telegram raqami bilan kirish
+  const phoneLogin = async () => {
+    setPhoneBusy(true)
+    setPhoneError(null)
+    const r = await telegramPhoneLogin(supabase)
+    setPhoneBusy(false)
+    if (r === 'OK' || r === 'CANCELLED') return
+    setPhoneError(t(r === 'phone_not_found' ? 'auth.tg_phone_not_found' : r === 'phone_many' ? 'auth.tg_phone_many' : 'auth.tg_phone_failed'))
+  }
 
   const submit = async (e) => {
     e.preventDefault()
@@ -51,6 +65,14 @@ export function Login() {
         </>
       }
     >
+      {phoneOk && (
+        <div className="stack tg-phone">
+          <Button size="lg" loading={phoneBusy} onClick={phoneLogin}>{t('auth.tg_phone_btn')}</Button>
+          <p className="muted small">{t('auth.tg_phone_hint')}</p>
+          {phoneError && <Alert kind="error">{phoneError}</Alert>}
+          <div className="or-line"><span>{t('auth.or_email')}</span></div>
+        </div>
+      )}
       <form onSubmit={submit} className="stack">
         <Field label={t('auth.email')}>
           <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -59,7 +81,7 @@ export function Login() {
           <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         {error && <Alert kind="error">{error}</Alert>}
-        <Button type="submit" loading={busy} size="lg">{t('auth.login_btn')}</Button>
+        <Button type="submit" loading={busy} size="lg" variant={phoneOk ? 'secondary' : undefined}>{t('auth.login_btn')}</Button>
         <button type="button" className="link-btn forgot-link" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>
           {t('auth.forgot')}
         </button>

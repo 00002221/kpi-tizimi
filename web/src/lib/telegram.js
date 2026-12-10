@@ -81,3 +81,27 @@ export async function telegramLink(supabase) {
     return true
   } catch { return false }
 }
+
+// Telefon raqam bilan kirish (bot ichida): Telegram raqamni ulashishni so'raydi, server uni tizimdagi raqam bilan solishtiradi.
+// Natija: 'OK' | 'CANCELLED' | 'phone_not_found' | 'phone_many' | boshqa xato kodi
+export const canPhoneLogin = () => canTelegramLogin() && Boolean(tg()?.isVersionAtLeast?.('6.9') && tg()?.requestContact)
+
+export function telegramPhoneLogin(supabase) {
+  return new Promise((resolve) => {
+    const app = tg()
+    try {
+      app.requestContact(async (shared, res) => {
+        if (!shared || !res?.response) return resolve('CANCELLED')
+        try {
+          const { data, error } = await supabase.functions.invoke('tg-auth', {
+            body: { action: 'phone', initData: app.initData, company: tgCompany(), contact: res.response },
+          })
+          if (error || !data) return resolve('FAILED')
+          if (!data.token_hash) return resolve(data.error || 'FAILED')
+          const { error: e2 } = await supabase.auth.verifyOtp({ token_hash: data.token_hash, type: 'email' })
+          resolve(e2 ? 'FAILED' : 'OK')
+        } catch { resolve('FAILED') }
+      })
+    } catch { resolve('FAILED') }
+  })
+}

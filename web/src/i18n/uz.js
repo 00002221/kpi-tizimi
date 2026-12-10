@@ -650,4 +650,10 @@ export default {
   'tg.personal_month': "Oy yakuni hisoboti",
   'tg.personal_month_hint': "Har oyning 1-kuni 10:00 da: kelgan kunlar, kechikishlar, KPI, hisoblangan oylik va qo'lga tegadigan summa.",
   'emp.tg_linked': "Telegram ulangan",
+  'auth.tg_phone_btn': "📱 Telefon raqam bilan kirish",
+  'auth.tg_phone_hint': "Telegram raqamingizni ulashasiz. Raqam tizimdagi raqamingiz bilan bir xil bo'lsa, parolsiz kirasiz.",
+  'auth.or_email': "yoki email bilan",
+  'auth.tg_phone_not_found': "Bu raqam kompaniya xodimlari orasida topilmadi. Email va parol bilan kiring yoki rahbaringizdan raqamingizni to'g'rilab qo'yishni so'rang.",
+  'auth.tg_phone_many': "Bu raqam bir nechta xodimda yozilgan. Email va parol bilan kiring yoki rahbaringizga ayting.",
+  'auth.tg_phone_failed': "Raqam bilan kirib bo'lmadi. Email va parol bilan kiring.",
 }

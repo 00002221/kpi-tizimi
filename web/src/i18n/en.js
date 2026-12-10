@@ -636,4 +636,10 @@ export default {
   'tg.personal_month': "Monthly summary",
   'tg.personal_month_hint': "On the 1st at 10:00: days, lateness, KPI, calculated salary and amount to be paid.",
   'emp.tg_linked': "Telegram connected",
+  'auth.tg_phone_btn': "📱 Sign in with phone number",
+  'auth.tg_phone_hint': "You share your Telegram number. If it matches your number in the system, you sign in without a password.",
+  'auth.or_email': "or with email",
+  'auth.tg_phone_not_found': "This number isn't on the company's employee list. Sign in with email and password, or ask your manager to correct your number.",
+  'auth.tg_phone_many': "This number belongs to several employees. Sign in with email and password, or tell your manager.",
+  'auth.tg_phone_failed': "Couldn't sign in with your number. Sign in with email and password.",
 }
