@@ -1,3 +1,4 @@
+import { telegramLocation } from './telegram.js'
 // ---------- Sana va vaqt (kompaniya vaqt mintaqasida) ----------
 
 export function todayIn(tz = 'Asia/Tashkent') {
@@ -66,6 +67,9 @@ export const fmtMoney = (n, cur = 'UZS') => (n == null ? '—' : `${fmtNum(n)} $
 // ---------- Geolokatsiya ----------
 
 export function getPosition() {
+  // Telegram ichida — Telegram'ning joylashuv xizmati (mavjud bo'lsa)
+  const viaTg = telegramLocation()
+  if (viaTg) return viaTg
   return new Promise((resolve, reject) => {
     if (!('geolocation' in navigator)) return reject(new Error('GEO_UNSUPPORTED'))
     navigator.geolocation.getCurrentPosition(
