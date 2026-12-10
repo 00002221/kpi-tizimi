@@ -866,3 +866,11 @@ a.tile:hover { transform: translateY(-1px); }
     background: linear-gradient(to bottom, transparent, var(--paper) 22px);
   }
 }
+
+/* Profil: Telegram holati; Sozlamalar: shaxsiy xabarlar bo'limi */
+.tg-status { margin: 0; }
+.tg-sub { margin: 20px 0 4px; font-size: 16px; }
+.tg-phone { margin-bottom: 8px; }
+.tg-phone p { margin: 0; }
+.or-line { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin-top: 4px; }
+.or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: var(--line); }

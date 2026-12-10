@@ -206,7 +206,7 @@ function TelegramSettings() {
 
   useEffect(() => {
     supabase.from('company_telegram').select('*').eq('company_id', company.id).maybeSingle().then(({ data }) => {
-      setF(data || { company_id: company.id, enabled: false, notify_late: true, notify_checkin: false, notify_checkout: false, daily_summary: true, summary_time: '10:00', bot_token: '', chat_id: '', notify_forgot_checkout: true, notify_new_member: true, send_photos: true })
+      setF(data || { company_id: company.id, enabled: false, notify_late: true, notify_checkin: false, notify_checkout: false, daily_summary: true, summary_time: '10:00', bot_token: '', chat_id: '', notify_forgot_checkout: true, notify_new_member: true, send_photos: true, personal_notify: true, personal_month_report: true })
     })
   }, [company.id])
 
@@ -221,6 +221,7 @@ function TelegramSettings() {
       notify_checkout: f.notify_checkout, daily_summary: f.daily_summary, summary_time: hhmm(f.summary_time),
       notify_forgot_checkout: f.notify_forgot_checkout ?? true, notify_new_member: f.notify_new_member ?? true,
       send_photos: f.send_photos ?? true,
+      personal_notify: f.personal_notify ?? true, personal_month_report: f.personal_month_report ?? true,
     }
     const { error } = await supabase.from('company_telegram').upsert(payload, { onConflict: 'company_id' })
     setBusy(false)
@@ -269,6 +270,14 @@ function TelegramSettings() {
           <Field className="field-inline" label={t('tg.summary_time')}>
             <TimeInput value={hhmm(f.summary_time)} onChange={(v) => set('summary_time', v)} style={{ width: 110 }} />
           </Field>
+        )}
+      </div>
+      <h3 className="tg-sub">{t('tg.personal_title')}</h3>
+      <p className="muted small">{t('tg.personal_intro')}</p>
+      <div className="stack">
+        <Toggle checked={f.personal_notify ?? true} onChange={(v) => set('personal_notify', v)} label={t('tg.personal_notify')} hint={t('tg.personal_notify_hint')} />
+        {(f.personal_notify ?? true) && (
+          <Toggle checked={f.personal_month_report ?? true} onChange={(v) => set('personal_month_report', v)} label={t('tg.personal_month')} hint={t('tg.personal_month_hint')} />
         )}
       </div>
       <div className="row-end">

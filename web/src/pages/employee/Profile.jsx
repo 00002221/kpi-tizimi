@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n, LANGS } from '../../i18n/index.jsx'
-import { Button, Field, useToast } from '../../components/ui.jsx'
+import { Button, Field, Toggle, useToast } from '../../components/ui.jsx'
 import { errorText } from '../../lib/utils.js'
 
 export default function Profile() {
@@ -47,6 +47,7 @@ export default function Profile() {
           <Button type="submit" loading={busy}>{t('common.save')}</Button>
         </form>
       </section>
+      <TelegramCard />
       <section className="panel">
         <h2>{t('profile.language')}</h2>
         <div className="seg">
@@ -66,5 +67,46 @@ export default function Profile() {
       </section>
       <Button variant="ghost" onClick={signOut}>{t('common.logout')}</Button>
     </div>
+  )
+}
+
+// Telegram bot: ulanganmi, xabarlarni yoqish/o'chirish, uzish
+function TelegramCard() {
+  const { t } = useI18n()
+  const toast = useToast()
+  const [s, setS] = useState(null)
+  const load = () => supabase.rpc('my_telegram').then(({ data }) => setS(data || null))
+  useEffect(() => { load() }, [])
+  if (!s?.available) return null
+
+  const setNotify = async (v) => {
+    setS({ ...s, notify: v })
+    const { error } = await supabase.rpc('tg_set_notify', { p_on: v })
+    if (error) { toast(errorText(error, t), 'error'); load() }
+  }
+  const unlink = async () => {
+    const { error } = await supabase.rpc('tg_unlink')
+    if (error) return toast(errorText(error, t), 'error')
+    load()
+  }
+
+  return (
+    <section className="panel">
+      <h2>Telegram</h2>
+      {s.linked ? (
+        <div className="stack">
+          <p className="tg-status tg-on">{t('tgp.linked')}</p>
+          <Toggle checked={s.notify} onChange={setNotify} label={t('tgp.notify')} hint={t('tgp.notify_hint')} />
+          <div><button type="button" className="link-btn" onClick={unlink}>{t('tgp.unlink')}</button></div>
+        </div>
+      ) : (
+        <div className="stack">
+          <p className="muted">{t('tgp.how')}</p>
+          {s.bot && (
+            <a className="btn btn-secondary" href={`https://t.me/${s.bot}`} target="_blank" rel="noreferrer">{t('tgp.open_bot', { bot: '@' + s.bot })}</a>
+          )}
+        </div>
+      )}
+    </section>
   )
 }

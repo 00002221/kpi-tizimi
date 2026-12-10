@@ -113,8 +113,9 @@ export default function Employees() {
                   <div className="m-card-title">{m.full_name}{m.id === me.id ? ` (${t('emp.you')})` : ''}</div>
                   {(m.position || m.role === 'admin') && <div className="m-card-sub">{[m.position, m.role === 'admin' ? t('role.admin') : null].filter(Boolean).join(', ')}</div>}
                   <div className="m-card-sub">{fmtPhone(m.phone) || m.email}</div>
-                  {(m.custom_schedule || !m.track_attendance) && (
+                  {(m.custom_schedule || !m.track_attendance || m.tg_user_id) && (
                     <div className="m-card-tags">
+                      {m.tg_user_id && <span className="tag">{t('emp.tg_linked')}</span>}
                       {m.custom_schedule && <span className="tag">{hhmm(m.work_start || company.work_start)}–{hhmm(m.work_end || company.work_end)}</span>}
                       {!m.track_attendance && <span className="tag">{t('emp.not_tracked')}</span>}
                     </div>
@@ -166,6 +167,7 @@ export default function Employees() {
                   <td>
                     {t('role.' + m.role)}
                     {!m.track_attendance && <div className="muted small">{t('emp.not_tracked')}</div>}
+                    {m.tg_user_id && <div className="muted small">{t('emp.tg_linked')}</div>}
                   </td>
                   <td>
                     {m.custom_schedule

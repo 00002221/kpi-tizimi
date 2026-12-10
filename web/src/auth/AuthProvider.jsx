@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { supabase } from '../supabase.js'
+import { canTelegramLogin, telegramLogin, telegramLink, tgCompany } from '../lib/telegram.js'
 
 const AuthCtx = createContext(null)
 
@@ -7,9 +8,18 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined) // undefined = yuklanmoqda
   const [member, setMember] = useState(null)
   const [memberLoading, setMemberLoading] = useState(true)
+  // Telegram bot ichida: ulangan xodim parolsiz kiradi (shu payt kirish sahifasi ko'rinmaydi)
+  const [tgTrying, setTgTrying] = useState(() => canTelegramLogin())
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session ?? null))
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!data.session && canTelegramLogin()) await telegramLogin(supabase)
+      setTgTrying(false)
+      if (!data.session) {
+        const { data: again } = await supabase.auth.getSession()
+        setSession(again.session ?? null)
+      } else setSession(data.session)
+    })
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s ?? null))
     return () => sub.subscription.unsubscribe()
   }, [])
@@ -33,6 +43,15 @@ export function AuthProvider({ children }) {
     refresh()
   }, [session === undefined, userId, refresh]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Bot ichida parol bilan kirgan xodimning Telegram'i akkauntiga ulanadi (keyingi safar parolsiz)
+  const [linkTried, setLinkTried] = useState(false)
+  useEffect(() => {
+    if (linkTried || !member || member.tg_user_id || !canTelegramLogin()) return
+    if (member.company_id !== tgCompany() || member.status !== 'active') return
+    setLinkTried(true)
+    telegramLink(supabase).then((ok) => { if (ok) refresh() })
+  }, [member, linkTried, refresh])
+
   const signOut = useCallback(() => supabase.auth.signOut(), [])
 
   const value = {
@@ -40,7 +59,7 @@ export function AuthProvider({ children }) {
     user: session?.user ?? null,
     member,
     company: member?.company ?? null,
-    loading: session === undefined || (Boolean(userId) && memberLoading),
+    loading: session === undefined || tgTrying || (Boolean(userId) && memberLoading),
     refresh,
     signOut,
   }
