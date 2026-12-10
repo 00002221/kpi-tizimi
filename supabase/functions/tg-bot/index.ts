@@ -56,7 +56,7 @@ const T = {
     en: "A typed number can't be used — Telegram has to confirm the number is yours.\n\nTap «📱 Send my number» below.",
   },
   menu_stats: { uz: '📊 Natijalarim', ru: '📊 Мои итоги', en: '📊 My results' },
-    out_btn: { uz: '🏁 Ketdim', ru: '🏁 Ушёл', en: '🏁 Check out' },
+  out_btn: { uz: '🏁 Ketdim', ru: '🏁 Ушёл', en: '🏁 Check out' },
   kb_today: { uz: '📅 Bugun', ru: '📅 Сегодня', en: '📅 Today' },
   kb_month: { uz: '📊 Shu oy', ru: '📊 Этот месяц', en: '📊 This month' },
   kb_salary: { uz: '💰 Oyligim', ru: '💰 Моя зарплата', en: '💰 My salary' },
@@ -153,7 +153,8 @@ const mainKeyboard = (lang: Lang) => ({
 
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 const fmtPhone = (v: unknown) => {
-  const d = String(v ?? '').replace(/\D/g, '')
+  let d = String(v ?? '').replace(/\D/g, '')
+  if (d.length === 9) d = '998' + d
   return d.length === 12 && d.startsWith('998') ? `+998 ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10)}` : `+${d}`
 }
 

@@ -1815,7 +1815,7 @@ revoke execute on function public.tg_send_month_reports(uuid, date) from public,
 -- Bot buyruqlari uchun (/bugun, /oy): faqat server funksiyasi (service_role) chaqiradi
 create or replace function public.tg_member_today(p_member uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare m members; c companies; s member_schedule; a attendance; v_date date; v_hol text; v_work boolean;
+declare m members; c companies; s member_schedule; a attendance; v_date date; v_hol text; v_is_hol boolean; v_work boolean;
 begin
   select * into m from members where id = p_member;
   if m.id is null then return null; end if;
@@ -1823,10 +1823,11 @@ begin
   select * into s from member_schedule where member_id = m.id;
   v_date := (now() at time zone c.timezone)::date;
   select name into v_hol from holidays where company_id = c.id and day = v_date;
-  v_work := extract(isodow from v_date)::int = any(s.work_days) and not found;
+  v_is_hol := found;
+  v_work := extract(isodow from v_date)::int = any(s.work_days) and not v_is_hol;
   select * into a from attendance where member_id = m.id and work_date = v_date;
   return jsonb_build_object(
-    'date', v_date, 'lang', c.default_lang, 'workday', v_work, 'holiday', v_hol,
+    'date', v_date, 'lang', c.default_lang, 'workday', v_work, 'holiday', case when v_is_hol then coalesce(v_hol, '') end,
     'work_start', to_char(s.work_start, 'HH24:MI'), 'work_end', to_char(s.work_end, 'HH24:MI'),
     'in', to_char(a.check_in_at at time zone c.timezone, 'HH24:MI'),
     'out', to_char(a.check_out_at at time zone c.timezone, 'HH24:MI'),
