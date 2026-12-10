@@ -1496,6 +1496,11 @@ grant execute on all functions in schema public to authenticated;
 -- tg-photo server funksiyasi (service_role) uchun minimal ruxsatlar
 grant select, update on public.tg_outbox to service_role;
 grant select on public.company_telegram to service_role;
+-- tg-auth / tg-bot funksiyalari: xodimni topish va Telegram'ni ulash
+grant select on public.members to service_role;
+grant update (tg_user_id) on public.members to service_role;
+grant select on public.companies to service_role;
+grant select on public.platform_settings to service_role;
 
 -- Ichki funksiyalar foydalanuvchiga yopiq
 revoke execute on function public.tg_send(uuid, text) from public, anon, authenticated;

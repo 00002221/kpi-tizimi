@@ -46,9 +46,14 @@ const T = {
     en: 'Please send your own number with the «📱 Send my number» button below.',
   },
   not_found: {
-    uz: "Bu raqam kompaniya xodimlari orasida topilmadi.\n\nRahbaringizdan tizimdagi raqamingizni tekshirishni so'rang yoki «📍 Keldim» tugmasi orqali email va parol bilan kiring.",
-    ru: 'Этот номер не найден среди сотрудников компании.\n\nПопросите руководителя проверить ваш номер в системе или войдите по email и паролю через «📍 Пришёл».',
-    en: "This number isn't on the company's employee list.\n\nAsk your manager to check your number in the system, or sign in with email and password via «📍 Check in».",
+    uz: "Telegram raqamingiz: {phone}\nBu raqam kompaniya xodimlari orasida topilmadi.\n\nTizimda boshqa raqamingiz yozilgan bo'lishi mumkin. Ikki yo'l bor:\n• rahbaringiz Xodimlar bo'limida raqamingizni {phone} ga o'zgartirsin, keyin qayta yuboring;\n• yoki «📍 Keldim» tugmasi orqali email va parol bilan bir marta kiring — Telegram avtomatik ulanadi.",
+    ru: 'Ваш номер в Telegram: {phone}\nЭтот номер не найден среди сотрудников компании.\n\nВозможно, в системе указан другой номер. Варианты:\n• руководитель меняет ваш номер в разделе «Сотрудники» на {phone}, затем отправьте снова;\n• или войдите один раз по email и паролю через «📍 Пришёл» — Telegram подключится автоматически.',
+    en: "Your Telegram number: {phone}\nThis number isn't on the company's employee list.\n\nThe system may have a different number for you. Either:\n• your manager changes your number under Employees to {phone}, then send it again;\n• or sign in once with email and password via «📍 Check in» — Telegram connects automatically.",
+  },
+  typed: {
+    uz: "Raqamni yozib yuborish bilan ulanib bo'lmaydi — Telegram raqam sizniki ekanini tasdiqlashi kerak.\n\nPastdagi «📱 Raqamni yuborish» tugmasini bosing.",
+    ru: 'Номер, набранный текстом, не подходит — Telegram должен подтвердить, что номер ваш.\n\nНажмите кнопку «📱 Отправить номер» внизу.',
+    en: "A typed number can't be used — Telegram has to confirm the number is yours.\n\nTap «📱 Send my number» below.",
   },
   many: {
     uz: "Bu raqam bir nechta xodimda yozilgan. Rahbaringizga ayting yoki «📍 Keldim» tugmasi orqali email va parol bilan kiring.",
@@ -57,6 +62,10 @@ const T = {
   },
 }
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
+const fmtPhone = (v: unknown) => {
+  const d = String(v ?? '').replace(/\D/g, '')
+  return d.length === 12 && d.startsWith('998') ? `+998 ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10)}` : `+${d}`
+}
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return ok()
@@ -88,13 +97,17 @@ Deno.serve(async (req) => {
     .eq('company_id', company).eq('tg_user_id', msg.from.id).eq('status', 'active').maybeSingle()
 
   if (msg.contact) {
-    if (Number(msg.contact.user_id) !== msg.from.id) { await send(T.not_own[lang], shareKb); return ok() }
+    if (Number(msg.contact.user_id) !== msg.from.id) {
+      console.log(JSON.stringify({ ev: 'contact_not_own', company }))
+      await send(T.not_own[lang], shareKb); return ok()
+    }
     const phone = digits9(msg.contact.phone_number)
     const { data: list } = await db.from('members').select('id, full_name, phone, tg_user_id')
       .eq('company_id', company).eq('status', 'active')
     const found = phone.length === 9 ? (list ?? []).filter((x) => digits9(x.phone) === phone) : []
+    console.log(JSON.stringify({ ev: 'contact', company, matched: found.length }))
     // Pastki «📍 Keldim» menyu tugmasi doim bor — shuning uchun alohida tugma shart emas
-    if (found.length === 0) { await send(T.not_found[lang], { remove_keyboard: true }); return ok() }
+    if (found.length === 0) { await send(fill(T.not_found[lang], { phone: fmtPhone(msg.contact.phone_number) }), { remove_keyboard: true }); return ok() }
     if (found.length > 1) { await send(T.many[lang], { remove_keyboard: true }); return ok() }
     const m = found[0]
     if (m.tg_user_id !== msg.from.id) {
@@ -105,7 +118,10 @@ Deno.serve(async (req) => {
     return ok()
   }
 
-  // /start yoki boshqa matn
+  // /start yoki boshqa matn. Raqam yozib yuborilsa — tugmani ko'rsatamiz (yozilgan raqamni tasdiqlab bo'lmaydi)
+  const typedPhone = !me && /^[\s+()\-\d]{9,20}$/.test(String(msg.text ?? '')) && String(msg.text).replace(/\D/g, '').length >= 9
+  console.log(JSON.stringify({ ev: typedPhone ? 'typed_phone' : 'text', company, linked: Boolean(me) }))
+  if (typedPhone) { await send(T.typed[lang], shareKb); return ok() }
   if (me) await send(fill(T.already[lang], { name: me.full_name }), openBtn)
   else await send(fill(T.hello[lang], { company: co?.name ?? '' }), shareKb)
   return ok()
