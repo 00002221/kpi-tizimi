@@ -1583,7 +1583,7 @@ exception when others then
 end $$;
 revoke execute on function public.tg_member_send(uuid, text, text) from public, anon, authenticated;
 
--- Bot tokeni saqlanganda: «📍 Keldim» menyu tugmasini qo'yish va bot nomini so'rash
+-- Bot tokeni saqlanganda: «📍 Keldim» menyu tugmasi, webhook (tg-bot) va bot nomini so'rash
 create or replace function public.company_telegram_bot_setup() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare c companies;
@@ -1598,6 +1598,14 @@ begin
     body := jsonb_build_object('menu_button', jsonb_build_object('type', 'web_app',
       'text', case c.default_lang when 'ru' then '📍 Пришёл' when 'en' then '📍 Check in' else '📍 Keldim' end,
       'web_app', jsonb_build_object('url', tg_app_url(new.company_id)))),
+    headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
+  -- Botga yozilgan xabarlar (/start, raqam yuborish) tg-bot funksiyasiga keladi
+  perform net.http_post(
+    url := 'https://api.telegram.org/bot' || new.bot_token || '/setWebhook',
+    body := jsonb_build_object(
+      'url', (select rtrim(functions_url, '/') from platform_settings limit 1) || '/tg-bot?c=' || new.company_id,
+      'secret_token', encode(extensions.digest(new.bot_token, 'sha256'), 'hex'),
+      'allowed_updates', jsonb_build_array('message'), 'drop_pending_updates', true),
     headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
   new.bot_username := null;
   new.getme_req := net.http_post(

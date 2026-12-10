@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
       await db.from('members').update({ tg_user_id: null }).eq('company_id', company).eq('tg_user_id', tgUser.id).neq('id', m.id)
       const { error } = await db.from('members').update({ tg_user_id: tgUser.id }).eq('id', m.id)
       if (error) return reply({ error: 'db' })
-      await welcome(tg.bot_token, company, tgUser.id, m.full_name)
+      // «Ulandi» xabarini bot o'zi yuboradi: Telegram ulashilgan raqamni botga ham jo'natadi (tg-bot)
     }
     const token_hash = await magicToken(m.user_id)
     if (!token_hash) return reply({ error: 'link_failed' })
