@@ -11,6 +11,12 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>KPI tizimi</title>
+    <!-- Telegram ichida (Mini App) ochilganda — Telegram skripti. Oddiy brauzerda yuklanmaydi. -->
+    <script>
+      if (/tgWebAppData|tgWebAppVersion/.test(location.hash) || window.TelegramWebviewProxy) {
+        document.write('<script src="https://telegram.org/js/telegram-web-app.js?57"><\/script>')
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

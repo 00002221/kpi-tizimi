@@ -6,6 +6,9 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { I18nProvider } from './i18n/index.jsx'
 import { ConfirmProvider, ToastProvider } from './components/ui.jsx'
 import './styles.css'
+import { initTelegram } from './lib/telegram.js'
+
+initTelegram()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
