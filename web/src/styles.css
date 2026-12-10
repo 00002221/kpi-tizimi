@@ -857,3 +857,12 @@ a.tile:hover { transform: translateY(-1px); }
   .invite-compact .toolbar-spacer { display: none; }
   .invite-compact .btn { grid-column: span 1; justify-self: stretch; }
 }
+
+/* Telefonda «Keldim/Ketdim» tugmasi doim ko'rinib tursin — pastki menyu ustida yopishib turadi */
+@media (max-width: 899px) {
+  .today:not(.today-embedded) > .today-actions:not(:empty) {
+    position: sticky; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); z-index: 5;
+    padding-top: 20px; padding-bottom: 12px; margin-bottom: -12px;
+    background: linear-gradient(to bottom, transparent, var(--paper) 22px);
+  }
+}
