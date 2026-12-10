@@ -1591,9 +1591,9 @@ revoke execute on function public.tg_member_send(uuid, text, text) from public, 
 create or replace function public.tg_bot_commands(p_lang text) returns jsonb
 language sql immutable as $$
   select case p_lang
-    when 'ru' then '[{"command":"bugun","description":"Мой статус сегодня"},{"command":"oy","description":"Итоги месяца и зарплата"},{"command":"start","description":"Главное меню"},{"command":"yordam","description":"Помощь"}]'::jsonb
-    when 'en' then '[{"command":"bugun","description":"My status today"},{"command":"oy","description":"This month and salary"},{"command":"start","description":"Main menu"},{"command":"yordam","description":"Help"}]'::jsonb
-    else '[{"command":"bugun","description":"Bugungi holatim"},{"command":"oy","description":"Shu oy natijalarim va oylik"},{"command":"start","description":"Asosiy menyu"},{"command":"yordam","description":"Yordam"}]'::jsonb end
+    when 'ru' then '[{"command":"bugun","description":"Мой статус сегодня"},{"command":"oy","description":"Этот месяц"},{"command":"oylik","description":"Моя зарплата"},{"command":"aloqa","description":"Связь с руководством"},{"command":"yordam","description":"Помощь"},{"command":"start","description":"Главное меню"}]'::jsonb
+    when 'en' then '[{"command":"bugun","description":"My status today"},{"command":"oy","description":"This month"},{"command":"oylik","description":"My salary"},{"command":"aloqa","description":"Contact management"},{"command":"yordam","description":"Help"},{"command":"start","description":"Main menu"}]'::jsonb
+    else '[{"command":"bugun","description":"Bugungi holatim"},{"command":"oy","description":"Shu oy natijalarim"},{"command":"oylik","description":"Oyligim"},{"command":"aloqa","description":"Rahbariyat bilan aloqa"},{"command":"yordam","description":"Yordam"},{"command":"start","description":"Asosiy menyu"}]'::jsonb end
 $$;
 
 -- Bot tokeni saqlanganda: «📍 Keldim» menyu tugmasi, buyruqlar, webhook (tg-bot) va bot nomini so'rash

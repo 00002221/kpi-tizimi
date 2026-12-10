@@ -56,12 +56,23 @@ const T = {
     en: "A typed number can't be used — Telegram has to confirm the number is yours.\n\nTap «📱 Send my number» below.",
   },
   menu_stats: { uz: '📊 Natijalarim', ru: '📊 Мои итоги', en: '📊 My results' },
-  menu_profile: { uz: '👤 Profil', ru: '👤 Профиль', en: '👤 Profile' },
-  out_btn: { uz: '🏁 Ketdim', ru: '🏁 Ушёл', en: '🏁 Check out' },
+    out_btn: { uz: '🏁 Ketdim', ru: '🏁 Ушёл', en: '🏁 Check out' },
+  kb_today: { uz: '📅 Bugun', ru: '📅 Сегодня', en: '📅 Today' },
+  kb_month: { uz: '📊 Shu oy', ru: '📊 Этот месяц', en: '📊 This month' },
+  kb_salary: { uz: '💰 Oyligim', ru: '💰 Моя зарплата', en: '💰 My salary' },
+  kb_contact: { uz: '📞 Aloqa', ru: '📞 Связь', en: '📞 Contact' },
+  kb_help: { uz: '❓ Yordam', ru: '❓ Помощь', en: '❓ Help' },
+  kb_hint: { uz: "Bo'limni tanlang", ru: 'Выберите раздел', en: 'Choose a section' },
+  no_salary: {
+    uz: "Sizga hali oylik summasi kiritilmagan. Rahbaringizga murojaat qiling.",
+    ru: 'Сумма зарплаты для вас ещё не указана. Обратитесь к руководителю.',
+    en: "Your salary amount hasn't been set yet. Please contact your manager.",
+  },
+  contact_title: { uz: '📞 Rahbariyat:', ru: '📞 Руководство:', en: '📞 Management:' },
   help: {
-    uz: "Buyruqlar:\n/bugun — bugungi holatim (kelgan-ketgan vaqt)\n/oy — shu oy natijalarim va oylik\n/start — asosiy menyu\n\nKelganingizni belgilash: pastdagi «📍 Keldim» tugmasi. Eslatmalar va tasdiqlar shu chatga keladi.",
-    ru: 'Команды:\n/bugun — мой статус сегодня (приход и уход)\n/oy — итоги месяца и зарплата\n/start — главное меню\n\nОтметить приход: кнопка «📍 Пришёл» внизу. Напоминания и подтверждения приходят в этот чат.',
-    en: 'Commands:\n/bugun — my status today (check-in and out)\n/oy — this month and salary\n/start — main menu\n\nTo check in, use the «📍 Check in» button below. Reminders and confirmations arrive in this chat.',
+    uz: "📍 Keldim (chapdagi ko'k tugma) — kelgan va ketganingizni belgilash.\n📅 Bugun — bugun qachon keldingiz va ketdingiz.\n📊 Shu oy — vaqtida, kech va kelmagan kunlar.\n💰 Oyligim — hozirgi hisob bo'yicha oylik, avans va qo'lga.\n📞 Aloqa — rahbariyat raqami.\n\nEslatmalar va tasdiqlar shu chatga keladi.",
+    ru: '📍 Пришёл (синяя кнопка слева) — отметить приход и уход.\n📅 Сегодня — когда вы пришли и ушли.\n📊 Этот месяц — вовремя, опоздания, пропуски.\n💰 Моя зарплата — текущий расчёт, аванс и к выплате.\n📞 Связь — номер руководства.\n\nНапоминания и подтверждения приходят в этот чат.',
+    en: '📍 Check in (blue button on the left) — check in and out.\n📅 Today — when you checked in and out.\n📊 This month — on time, late, absent days.\n💰 My salary — current estimate, advances and amount to be paid.\n📞 Contact — management phone.\n\nReminders and confirmations arrive in this chat.',
   },
   many: {
     uz: "Bu raqam bir nechta xodimda yozilgan. Rahbaringizga ayting yoki «📍 Keldim» tugmasi orqali email va parol bilan kiring.",
@@ -109,19 +120,36 @@ function todayText(d: any, lang: Lang) {
 function monthText(d: any, lang: Lang) {
   const mo = Number(String(d.month).split('-')[1])
   const L = {
-    uz: { title: `📊 ${MONTHS.uz[mo - 1]} — hozirgacha`, on: '✅ Vaqtida', late: '⏰ Kechikkan', abs: '❌ Kelmagan', sal: 'Oylik (hozirgi hisob)', adv: 'Avans', hand: "Qo'lga", total: 'jami' },
-    ru: { title: `📊 ${MONTHS.ru[mo - 1]} — на сегодня`, on: '✅ Вовремя', late: '⏰ Опозданий', abs: '❌ Пропусков', sal: 'Зарплата (текущий расчёт)', adv: 'Аванс', hand: 'К выплате', total: 'всего' },
-    en: { title: `📊 ${MONTHS.en[mo - 1]} — so far`, on: '✅ On time', late: '⏰ Late', abs: '❌ Absent', sal: 'Salary (current estimate)', adv: 'Advance', hand: 'To be paid', total: 'total' },
+    uz: { title: `📊 ${MONTHS.uz[mo - 1]} — hozirgacha`, on: '✅ Vaqtida', late: '⏰ Kechikkan', abs: '❌ Kelmagan', total: 'jami' },
+    ru: { title: `📊 ${MONTHS.ru[mo - 1]} — на сегодня`, on: '✅ Вовремя', late: '⏰ Опозданий', abs: '❌ Пропусков', total: 'всего' },
+    en: { title: `📊 ${MONTHS.en[mo - 1]} — so far`, on: '✅ On time', late: '⏰ Late', abs: '❌ Absent', total: 'total' },
   }[lang]
   const lines = [L.title, '', `${L.on}: ${d.on_time ?? 0}`,
     `${L.late}: ${d.late ?? 0}${d.late_min ? ` (${L.total} ${dur(d.late_min, lang)})` : ''}`, `${L.abs}: ${d.absent ?? 0}`]
   if (d.kpi_mode && d.kpi != null) lines.push(`KPI: ${Math.round(d.kpi)}%`)
-  if (Number(d.base) > 0 && d.salary != null) {
-    lines.push('', `${L.sal}: ${money(d.salary, d.currency, lang)}`)
-    if (Number(d.advance) > 0) lines.push(`${L.adv}: −${money(Number(d.advance), d.currency, lang)}`, `${L.hand}: ${money(Math.max(0, d.salary - Number(d.advance)), d.currency, lang)}`)
-  }
   return lines.join('\n')
 }
+
+// 💰 Oyligim
+// deno-lint-ignore no-explicit-any
+function salaryText(d: any, lang: Lang) {
+  const mo = Number(String(d.month).split('-')[1])
+  const L = {
+    uz: { title: `💰 ${MONTHS.uz[mo - 1]} oyligi`, base: 'Belgilangan oylik', sal: 'Hozirgi hisob bo\'yicha', adv: 'Avans', hand: "Qo'lga", note: "Oy tugagach yakuniy hisob keladi." },
+    ru: { title: `💰 Зарплата за ${MONTHS.ru[mo - 1].toLowerCase()}`, base: 'Оклад', sal: 'По текущему расчёту', adv: 'Аванс', hand: 'К выплате', note: 'Итоговый расчёт придёт после окончания месяца.' },
+    en: { title: `💰 ${MONTHS.en[mo - 1]} salary`, base: 'Base salary', sal: 'Current estimate', adv: 'Advance', hand: 'To be paid', note: 'The final calculation arrives when the month ends.' },
+  }[lang]
+  const adv = Number(d.advance) || 0
+  const lines = [L.title, '', `${L.base}: ${money(Number(d.base), d.currency, lang)}`, `${L.sal}: ${money(d.salary, d.currency, lang)}`]
+  if (adv > 0) lines.push(`${L.adv}: −${money(adv, d.currency, lang)}`)
+  lines.push(`${L.hand}: ${money(Math.max(0, d.salary - adv), d.currency, lang)}`, '', L.note)
+  return lines.join('\n')
+}
+
+const mainKeyboard = (lang: Lang) => ({
+  keyboard: [[{ text: T.kb_today[lang] }, { text: T.kb_month[lang] }], [{ text: T.kb_salary[lang] }, { text: T.kb_contact[lang] }], [{ text: T.kb_help[lang] }]],
+  resize_keyboard: true, is_persistent: true, input_field_placeholder: T.kb_hint[lang],
+})
 
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 const fmtPhone = (v: unknown) => {
@@ -175,9 +203,7 @@ Deno.serve(async (req) => {
       await db.from('members').update({ tg_user_id: null }).eq('company_id', company).eq('tg_user_id', msg.from.id).neq('id', m.id)
       await db.from('members').update({ tg_user_id: msg.from.id }).eq('id', m.id)
     }
-    await send(fill(T.linked[lang], { name: m.full_name }), { remove_keyboard: true })
-    await send(T.help[lang], { inline_keyboard: [[{ text: T.open_btn[lang], web_app: { url: appUrl } }],
-      [{ text: T.menu_stats[lang], web_app: { url: `${appUrl}&p=stats` } }, { text: T.menu_profile[lang], web_app: { url: `${appUrl}&p=profile` } }]] })
+    await send(fill(T.linked[lang], { name: m.full_name }), mainKeyboard(lang))
     return ok()
   }
 
@@ -187,24 +213,40 @@ Deno.serve(async (req) => {
   if (typedPhone) { await send(T.typed[lang], shareKb); return ok() }
   if (!me) { await send(fill(T.hello[lang], { company: co?.name ?? '' }), shareKb); return ok() }
 
-  const cmd = String(msg.text ?? '').trim().split(/[\s@]/)[0].toLowerCase()
-  const btn = (text: string, page?: string) => ({ text, web_app: { url: page ? `${appUrl}&p=${page}` : appUrl } })
-  const menu = { inline_keyboard: [[btn(T.open_btn[lang])], [btn(T.menu_stats[lang], 'stats'), btn(T.menu_profile[lang], 'profile')]] }
+  const text = String(msg.text ?? '').trim()
+  const cmd = text.split(/[\s@]/)[0].toLowerCase()
+  const is = (key: keyof typeof T, ...cmds: string[]) =>
+    cmds.includes(cmd) || Object.values(T[key] as Record<string, string>).includes(text)
+  const btn = (label: string, page?: string) => ({ text: label, web_app: { url: page ? `${appUrl}&p=${page}` : appUrl } })
+  const keyboard = mainKeyboard(lang)
 
-  if (cmd === '/bugun' || cmd === '/today') {
+  if (is('kb_today', '/bugun', '/today')) {
     const { data: d } = await db.rpc('tg_member_today', { p_member: me.id })
-    if (!d) { await send(fill(T.already[lang], { name: me.full_name }), menu); return ok() }
+    if (!d) { await send(fill(T.already[lang], { name: me.full_name }), keyboard); return ok() }
     const action = d.in && !d.out ? btn(T.out_btn[lang]) : btn(T.open_btn[lang])
     await send(todayText(d, lang), { inline_keyboard: [[action]] })
     return ok()
   }
-  if (cmd === '/oy' || cmd === '/month') {
+  if (is('kb_month', '/oy', '/month') || is('kb_salary', '/oylik', '/salary')) {
     const { data: d } = await db.rpc('tg_member_month', { p_member: me.id })
-    if (!d?.found) { await send(fill(T.already[lang], { name: me.full_name }), menu); return ok() }
-    await send(monthText(d, lang), { inline_keyboard: [[btn(T.menu_stats[lang], 'stats')]] })
+    if (!d?.found) { await send(fill(T.already[lang], { name: me.full_name }), keyboard); return ok() }
+    if (is('kb_salary', '/oylik', '/salary')) {
+      if (!(Number(d.base) > 0) || d.salary == null) await send(T.no_salary[lang])
+      else await send(salaryText(d, lang), { inline_keyboard: [[btn(T.menu_stats[lang], 'stats')]] })
+    } else {
+      await send(monthText(d, lang), { inline_keyboard: [[btn(T.menu_stats[lang], 'stats')]] })
+    }
     return ok()
   }
-  if (cmd === '/yordam' || cmd === '/help') { await send(T.help[lang], menu); return ok() }
-  await send(fill(T.already[lang], { name: me.full_name }), menu)
+  if (is('kb_contact', '/aloqa', '/contact')) {
+    const { data: admins } = await db.from('members').select('full_name, phone')
+      .eq('company_id', company).eq('role', 'admin').eq('status', 'active').order('created_at')
+    const lines = (admins ?? []).map((a) => `• ${a.full_name}${a.phone ? ` — ${fmtPhone(a.phone)}` : ''}`)
+    await send([T.contact_title[lang], ...lines].join('\n'))
+    return ok()
+  }
+  if (is('kb_help', '/yordam', '/help')) { await send(T.help[lang], keyboard); return ok() }
+  // /start va boshqa matn — pastki tugmalar bilan
+  await send(fill(T.already[lang], { name: me.full_name }), keyboard)
   return ok()
 })
