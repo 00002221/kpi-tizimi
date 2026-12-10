@@ -8,7 +8,9 @@ export const inTelegram = () => Boolean(tg()?.initData)
 // Telegram manzil oxiriga #tgWebAppData=... qo'shadi — HashRouter uni sahifa deb o'ylamasin.
 export function initTelegram() {
   if (/tgWebAppData|tgWebAppVersion/.test(window.location.hash)) {
-    window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/')
+    // Bot tugmasi kerakli sahifani ?p= bilan ochadi (Natijalarim, Profil)
+    const page = { stats: '/stats', profile: '/profile', tasks: '/tasks' }[new URLSearchParams(window.location.search).get('p')] || '/'
+    window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + page)
   }
   const app = tg()
   if (!app?.initData) return

@@ -1588,7 +1588,15 @@ exception when others then
 end $$;
 revoke execute on function public.tg_member_send(uuid, text, text) from public, anon, authenticated;
 
--- Bot tokeni saqlanganda: «📍 Keldim» menyu tugmasi, webhook (tg-bot) va bot nomini so'rash
+create or replace function public.tg_bot_commands(p_lang text) returns jsonb
+language sql immutable as $$
+  select case p_lang
+    when 'ru' then '[{"command":"bugun","description":"Мой статус сегодня"},{"command":"oy","description":"Итоги месяца и зарплата"},{"command":"start","description":"Главное меню"},{"command":"yordam","description":"Помощь"}]'::jsonb
+    when 'en' then '[{"command":"bugun","description":"My status today"},{"command":"oy","description":"This month and salary"},{"command":"start","description":"Main menu"},{"command":"yordam","description":"Help"}]'::jsonb
+    else '[{"command":"bugun","description":"Bugungi holatim"},{"command":"oy","description":"Shu oy natijalarim va oylik"},{"command":"start","description":"Asosiy menyu"},{"command":"yordam","description":"Yordam"}]'::jsonb end
+$$;
+
+-- Bot tokeni saqlanganda: «📍 Keldim» menyu tugmasi, buyruqlar, webhook (tg-bot) va bot nomini so'rash
 create or replace function public.company_telegram_bot_setup() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare c companies;
@@ -1611,6 +1619,11 @@ begin
       'url', (select rtrim(functions_url, '/') from platform_settings limit 1) || '/tg-bot?c=' || new.company_id,
       'secret_token', encode(extensions.digest(new.bot_token, 'sha256'), 'hex'),
       'allowed_updates', jsonb_build_array('message'), 'drop_pending_updates', true),
+    headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
+  -- «/» menyusidagi buyruqlar
+  perform net.http_post(
+    url := 'https://api.telegram.org/bot' || new.bot_token || '/setMyCommands',
+    body := jsonb_build_object('commands', tg_bot_commands(c.default_lang)),
     headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
   new.bot_username := null;
   new.getme_req := net.http_post(
@@ -1798,6 +1811,52 @@ begin
   return v_n;
 end $$;
 revoke execute on function public.tg_send_month_reports(uuid, date) from public, anon, authenticated;
+
+-- Bot buyruqlari uchun (/bugun, /oy): faqat server funksiyasi (service_role) chaqiradi
+create or replace function public.tg_member_today(p_member uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare m members; c companies; s member_schedule; a attendance; v_date date; v_hol text; v_work boolean;
+begin
+  select * into m from members where id = p_member;
+  if m.id is null then return null; end if;
+  select * into c from companies where id = m.company_id;
+  select * into s from member_schedule where member_id = m.id;
+  v_date := (now() at time zone c.timezone)::date;
+  select name into v_hol from holidays where company_id = c.id and day = v_date;
+  v_work := extract(isodow from v_date)::int = any(s.work_days) and not found;
+  select * into a from attendance where member_id = m.id and work_date = v_date;
+  return jsonb_build_object(
+    'date', v_date, 'lang', c.default_lang, 'workday', v_work, 'holiday', v_hol,
+    'work_start', to_char(s.work_start, 'HH24:MI'), 'work_end', to_char(s.work_end, 'HH24:MI'),
+    'in', to_char(a.check_in_at at time zone c.timezone, 'HH24:MI'),
+    'out', to_char(a.check_out_at at time zone c.timezone, 'HH24:MI'),
+    'status', a.status, 'late', a.late_minutes, 'worked', a.worked_minutes);
+end $$;
+revoke execute on function public.tg_member_today(uuid) from public, anon, authenticated;
+grant execute on function public.tg_member_today(uuid) to service_role;
+
+create or replace function public.tg_member_month(p_member uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare m members; c companies; v_admin uuid; r record; v_month date; v_adv numeric;
+begin
+  select * into m from members where id = p_member;
+  if m.id is null then return null; end if;
+  select * into c from companies where id = m.company_id;
+  v_month := date_trunc('month', now() at time zone c.timezone)::date;
+  select user_id into v_admin from members where company_id = c.id and role = 'admin' and status = 'active' order by created_at limit 1;
+  if v_admin is null then return null; end if;
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  select * into r from month_report(v_month) mr where mr.member_id = m.id;
+  select coalesce(sum(amount), 0) into v_adv from advances
+   where member_id = m.id and given_on >= v_month and given_on < (v_month + interval '1 month')::date;
+  return jsonb_build_object('month', v_month, 'lang', c.default_lang, 'currency', c.currency, 'found', r.member_id is not null,
+    'planned', r.planned_days, 'on_time', r.on_time_days, 'late', r.late_days, 'late_min', r.late_minutes,
+    'absent', r.absent_days, 'kpi', r.kpi, 'base', r.base_salary, 'salary', r.salary, 'advance', v_adv,
+    'kpi_mode', c.kpi_salary_share > 0);
+end $$;
+revoke execute on function public.tg_member_month(uuid) from public, anon, authenticated;
+grant execute on function public.tg_member_month(uuid) to service_role;
 
 -- Eslatmalar (pg_cron har 5 daqiqada): ertalab, kechqurun, bayram oldidan, oy yakuni
 create or replace function public.run_personal_reminders() returns void
