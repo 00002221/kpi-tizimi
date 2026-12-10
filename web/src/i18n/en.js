@@ -642,4 +642,10 @@ export default {
   'auth.tg_phone_not_found': "This number isn't on the company's employee list. Sign in with email and password, or ask your manager to correct your number.",
   'auth.tg_phone_many': "This number belongs to several employees. Sign in with email and password, or tell your manager.",
   'auth.tg_phone_failed': "Couldn't sign in with your number. Sign in with email and password.",
+  'pay.issues': "Late, absent and early-leave days",
+  'pay.issues_none': "No late or absent days this month",
+  'pay.iss_late': "Came {time} · {min} late",
+  'pay.iss_absent': "Absent",
+  'pay.iss_excused': "Excused",
+  'pay.iss_early': "Left {time} · {min} early",
 }

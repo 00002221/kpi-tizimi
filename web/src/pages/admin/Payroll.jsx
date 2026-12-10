@@ -39,6 +39,22 @@ export default function Payroll() {
   const [adv, setAdv] = useState({}) // member_id -> avanslar ro'yxati
   const [advForm, setAdvForm] = useState(null) // { member } — avans berish oynasi
   const [advVer, setAdvVer] = useState(0)
+  const [grid, setGrid] = useState(null) // member_id -> shu oy kunlari («Batafsil» uchun)
+
+  // «Batafsil» ochilganda: shu oyning kunlari (kim qachon kech qoldi / kelmadi)
+  const needGrid = Boolean(detail)
+  useEffect(() => {
+    if (!needGrid) return
+    let alive = true
+    setGrid(null)
+    supabase.rpc('attendance_grid', { p_from: month + '-01', p_to: monthEnd(month + '-01') }).then(({ data }) => {
+      if (!alive) return
+      const by = {}
+      for (const r of data || []) (by[r.member_id] ||= []).push(r)
+      setGrid(by)
+    })
+    return () => { alive = false }
+  }, [month, needGrid])
 
   useEffect(() => {
     let alive = true
@@ -244,7 +260,7 @@ export default function Payroll() {
           <div className="toolbar-spacer" />
           <Button variant="secondary" onClick={() => setAdvForm({ member: detail.member_id })}>{t('adv.give')}</Button>
         </>}>
-        {detail && <KpiBreakdown row={detail} company={company} advances={adv[detail.member_id] || []} onDeleteAdvance={deleteAdvance} />}
+        {detail && <KpiBreakdown row={detail} company={company} advances={adv[detail.member_id] || []} onDeleteAdvance={deleteAdvance} days={grid ? grid[detail.member_id] || [] : null} />}
       </Modal>
 
       {advForm && (

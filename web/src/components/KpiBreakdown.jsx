@@ -1,5 +1,6 @@
 import { useI18n } from '../i18n/index.jsx'
-import { fmtDate, fmtMinutes, fmtMoney, fmtNum } from '../lib/utils.js'
+import { fmtDate, fmtMinutes, fmtMoney, fmtNum, fmtTime, isoDow } from '../lib/utils.js'
+import { Spinner } from './ui.jsx'
 import { sumAdvances } from '../lib/advances.js'
 
 function Meter({ label, value, weight }) {
@@ -16,8 +17,45 @@ function Meter({ label, value, weight }) {
   )
 }
 
+// Kim qachon kech qoldi, kelmadi, erta ketdi — attendance_grid qatorlaridan (admin «Batafsil»)
+function DayIssues({ days, tz }) {
+  const { t } = useI18n()
+  const wd = t('cal.weekdays').split(',')
+  const list = (days || []).map((d) => {
+    const parts = []
+    let kind = null
+    if (d.status === 'late') { kind = 'late'; parts.push(t('pay.iss_late', { time: fmtTime(d.check_in_at, tz), min: fmtMinutes(d.late_minutes, t) })) }
+    else if (d.status === 'absent' && d.expected) { kind = 'absent'; parts.push(t('pay.iss_absent')) }
+    else if (d.status === 'excused') { kind = 'excused'; parts.push(t('pay.iss_excused') + (d.note ? ` — ${d.note}` : '')) }
+    if ((d.status === 'present' || d.status === 'late') && d.early_leave_minutes > 0 && !d.check_out_auto) {
+      kind = kind || 'early'
+      parts.push(t('pay.iss_early', { time: fmtTime(d.check_out_at, tz), min: fmtMinutes(d.early_leave_minutes, t) }))
+    }
+    return kind && { day: d.day, kind, text: parts.join(' · ') }
+  }).filter(Boolean)
+
+  return (
+    <div className="issues">
+      <h4>{t('pay.issues')}</h4>
+      {days == null ? <Spinner /> : list.length === 0 ? (
+        <p className="muted small">{t('pay.issues_none')}</p>
+      ) : (
+        <ul className="issue-list">
+          {list.map((x) => (
+            <li key={x.day} className={`issue issue-${x.kind}`}>
+              <span className="issue-date">{fmtDate(x.day).slice(0, 5)} <span className="muted">{wd[isoDow(x.day) - 1]}</span></span>
+              <span className="issue-text">{x.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 // Bitta ishchining oylik KPI va maosh tafsiloti (month_report qatoridan)
-export default function KpiBreakdown({ row, company, showSalary = true, showFacts = true, inProgress = false, advances = [], onDeleteAdvance }) {
+// days: shu oy kunlari (attendance_grid) — berilsa, kechikish/kelmagan kunlar ro'yxati chiqadi
+export default function KpiBreakdown({ row, company, showSalary = true, showFacts = true, inProgress = false, advances = [], onDeleteAdvance, days }) {
   const { t } = useI18n()
   const cur = company?.currency || 'UZS'
   const rate = (fromSalary, fixed) => Math.round(Number(fromSalary ? row.minute_price : fixed) || 0)
@@ -56,6 +94,8 @@ export default function KpiBreakdown({ row, company, showSalary = true, showFact
         {!simple && <div><dt>{t('rep.tasks')}</dt><dd>{row.tasks_done_on_time + row.tasks_done_late} / {row.tasks_total}</dd></div>}
         {!simple && <div><dt>{t('rep.rating')}</dt><dd>{row.rating ?? '—'}{row.rating ? ' / 10' : ''}</dd></div>}
       </dl>}
+
+      {days !== undefined && <DayIssues days={days} tz={company.timezone} />}
 
       {showSalary && (
         <table className="salary-table">
