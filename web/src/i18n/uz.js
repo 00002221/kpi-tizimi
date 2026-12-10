@@ -656,4 +656,10 @@ export default {
   'auth.tg_phone_not_found': "Bu raqam kompaniya xodimlari orasida topilmadi. Email va parol bilan kiring yoki rahbaringizdan raqamingizni to'g'rilab qo'yishni so'rang.",
   'auth.tg_phone_many': "Bu raqam bir nechta xodimda yozilgan. Email va parol bilan kiring yoki rahbaringizga ayting.",
   'auth.tg_phone_failed': "Raqam bilan kirib bo'lmadi. Email va parol bilan kiring.",
+  'pay.issues': "Kechikkan, kelmagan va erta ketgan kunlar",
+  'pay.issues_none': "Bu oyda kechikish ham, kelmagan kun ham yo'q",
+  'pay.iss_late': "Keldi {time} · {min} kech",
+  'pay.iss_absent': "Kelmagan",
+  'pay.iss_excused': "Sababli",
+  'pay.iss_early': "Ketdi {time} · {min} erta",
 }
