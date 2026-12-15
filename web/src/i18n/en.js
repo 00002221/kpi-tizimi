@@ -459,7 +459,8 @@ export default {
   'hol.name_ph': 'For example: Navruz',
   'hol.add': 'Add',
 
-  'err.OUT_OF_RANGE': "You're {n} m from the office. Move inside the office area and try again.",
+  'err.OUT_OF_RANGE': "You're {n} m from the office. If you are at the office, turn location (GPS) off and on, then try again.",
+  'checkin.refining': 'Updating your location, please wait…',
   'err.LOW_ACCURACY': 'Your location is too imprecise (±{n} m). Turn on GPS and move near a window or somewhere more open.',
   'err.SELFIE_REQUIRED': 'A selfie is required to check in.',
   'err.SELFIE_INVALID': "The selfie didn't upload. Take it again.",

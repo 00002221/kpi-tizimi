@@ -72,10 +72,11 @@ export default function CheckIn({ embedded }) {
   const checkedIn = Boolean(att?.check_in_at)
   const checkedOut = Boolean(att?.check_out_at)
   const needsFace = today.face?.required && !today.face.enrolled
-  const busy = ['locating', 'face', 'sending'].includes(phase)
+  const busy = ['locating', 'refining', 'face', 'sending'].includes(phase)
 
-  const locate = async () => {
-    const c = await getPosition()
+  const locate = async (onRefine) => {
+    const target = office.lat != null ? { lat: office.lat, lng: office.lng, radius: office.radius_m } : null
+    const c = await getPosition(target, { onRefine })
     const p = { latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy }
     p.distance = office.lat != null ? distanceM(office.lat, office.lng, p.latitude, p.longitude) : null
     setPos(p)
@@ -92,7 +93,7 @@ export default function CheckIn({ embedded }) {
     setAction(kind)
     setPhase('locating')
     try {
-      const p = await locate()
+      const p = await locate(() => setPhase('refining'))
       if (p.distance != null && p.distance > office.radius_m) {
         setError(t('err.OUT_OF_RANGE', { n: Math.round(p.distance) }))
         return setPhase('idle')
@@ -171,7 +172,7 @@ export default function CheckIn({ embedded }) {
   const dayOver = !checkedIn && today.is_workday && nowM > we
 
   const inside = pos && pos.distance != null && pos.distance <= office.radius_m
-  const busyLabel = phase === 'locating' ? t('checkin.locating') : phase === 'face' ? t('face.checking') : t('today.sending')
+  const busyLabel = phase === 'locating' ? t('checkin.locating') : phase === 'refining' ? t('checkin.refining') : phase === 'face' ? t('face.checking') : t('today.sending')
 
   return (
     <div className={cls('today', embedded && 'today-embedded')}>

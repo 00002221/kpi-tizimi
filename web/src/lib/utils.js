@@ -1,4 +1,4 @@
-import { telegramLocation } from './telegram.js'
+import { telegramLocation, telegramLocationAvailable } from './telegram.js'
 // ---------- Sana va vaqt (kompaniya vaqt mintaqasida) ----------
 
 export function todayIn(tz = 'Asia/Tashkent') {
@@ -66,17 +66,70 @@ export const fmtMoney = (n, cur = 'UZS') => (n == null ? '—' : `${fmtNum(n)} $
 
 // ---------- Geolokatsiya ----------
 
-export function getPosition() {
-  // Telegram ichida — Telegram'ning joylashuv xizmati (mavjud bo'lsa)
-  const viaTg = telegramLocation()
-  if (viaTg) return viaTg
+const geoError = (e) => new Error(e?.code === 1 ? 'GEO_DENIED' : e?.code === 3 ? 'GEO_TIMEOUT' : 'GEO_UNAVAILABLE')
+const coordsOf = (c) => ({ latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy })
+
+function browserOnce() {
   return new Promise((resolve, reject) => {
     if (!('geolocation' in navigator)) return reject(new Error('GEO_UNSUPPORTED'))
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve(p.coords),
-      (e) => reject(new Error(e.code === 1 ? 'GEO_DENIED' : e.code === 3 ? 'GEO_TIMEOUT' : 'GEO_UNAVAILABLE')),
+      (p) => resolve(coordsOf(p.coords)),
+      (e) => reject(geoError(e)),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
     )
+  })
+}
+
+// Bitta o'lchov: Telegram ichida — Telegram'ning joylashuv xizmati (mavjud bo'lsa), aks holda brauzer
+const readOnce = () => telegramLocation() || browserOnce()
+
+// target = { lat, lng, radius } (ishxona). Birinchi o'lchov hududdan tashqarida chiqsa,
+// telefon eski (keshdagi) joylashuvni bergan bo'lishi mumkin: Android'da Telegram ba'zan
+// bir necha soat oldingi joyni "±12 m" aniqlik bilan qaytaradi (Zulhumor, 15-dekabr).
+// Shunda refineMs davomida yangi o'lchovlar olinadi — brauzer watchPosition (keshsiz) va
+// Telegram'dan qayta so'rash. Hududga tushgan birinchi o'lchov darhol qaytariladi;
+// bo'lmasa — eng oxirgi yangi o'lchov (brauzerniki afzal). onRefine — UI'ga "kuting" deyish uchun.
+export async function getPosition(target = null, { refineMs = 12000, onRefine } = {}) {
+  const first = await readOnce()
+  if (!target || target.lat == null || target.lng == null) return first
+  const inside = (p) => distanceM(target.lat, target.lng, p.latitude, p.longitude) <= target.radius
+  if (inside(first)) return first
+  onRefine?.()
+  return new Promise((resolve) => {
+    let last = first, lastBrowser = null, done = false, watchId = null, poll = null, tgBusy = false
+    const finish = (p) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      clearInterval(poll)
+      if (watchId != null) try { navigator.geolocation.clearWatch(watchId) } catch { /* */ }
+      resolve(p)
+    }
+    const take = (p, fromBrowser) => {
+      if (done) return
+      last = p
+      if (fromBrowser) lastBrowser = p
+      if (inside(p)) finish(p)
+    }
+    const timer = setTimeout(() => finish(lastBrowser || last), refineMs)
+    if ('geolocation' in navigator) {
+      try {
+        watchId = navigator.geolocation.watchPosition(
+          (pos) => take(coordsOf(pos.coords), true),
+          () => { /* Telegram iPhone'da brauzer joylashuvi ishlamasligi mumkin — e'tiborsiz */ },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: refineMs },
+        )
+      } catch { /* */ }
+    }
+    if (telegramLocationAvailable()) {
+      poll = setInterval(() => {
+        if (tgBusy || done) return
+        tgBusy = true
+        const q = telegramLocation()
+        if (!q) { tgBusy = false; return }
+        q.then((p) => take(p, false), () => {}).finally(() => { tgBusy = false })
+      }, 2500)
+    }
   })
 }
 

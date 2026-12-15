@@ -473,7 +473,8 @@ export default {
   'hol.add': "Qo'shish",
 
   // Xatolar
-  'err.OUT_OF_RANGE': "Siz ishxonadan {n} m uzoqdasiz. Ishxona hududiga kiring va qayta urinib ko'ring.",
+  'err.OUT_OF_RANGE': "Siz ishxonadan {n} m uzoqdasiz. Agar ishxonadasiz — telefonda joylashuvni (GPS) o'chirib-yoqing va qayta urinib ko'ring.",
+  'checkin.refining': "Joylashuv yangilanmoqda, kuting…",
   'err.LOW_ACCURACY': "Joylashuv juda noaniq (±{n} m). GPS'ni yoqing, deraza yoniga yoki ochiqroq joyga o'ting.",
   'err.SELFIE_REQUIRED': 'Kelganingizni belgilash uchun selfi kerak.',
   'err.SELFIE_INVALID': "Selfi yuklanmadi. Qayta suratga oling.",
