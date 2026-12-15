@@ -28,6 +28,8 @@ export function initTelegram() {
 
 // Telegram'ning o'z joylashuv xizmati (Bot API 8.0+). iPhone'dagi Telegram ichida
 // brauzer joylashuvi ishlamasligi mumkin — shuning uchun avval shu yo'l.
+export const telegramLocationAvailable = () => Boolean(tg()?.LocationManager && tg()?.isVersionAtLeast?.('8.0'))
+
 export function telegramLocation() {
   const lm = tg()?.LocationManager
   if (!lm || !tg()?.isVersionAtLeast?.('8.0')) return null
