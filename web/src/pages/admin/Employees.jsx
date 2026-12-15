@@ -8,6 +8,7 @@ import useMembers from './useMembers.js'
 import { WeekdayPicker } from './Settings.jsx'
 import TimeInput from '../../components/TimeInput.jsx'
 import MoneyInput from '../../components/MoneyInput.jsx'
+import { useBranches } from '../../lib/branches.jsx'
 
 export function InvitePanel({ compact }) {
   const { t } = useI18n()
@@ -52,7 +53,9 @@ export default function Employees() {
   const { company, member: me, refresh: refreshMe } = useAuth()
   const toast = useToast()
   const confirm = useConfirm()
-  const { members, error, reload } = useMembers()
+  const { members, error, reload: reloadMembers } = useMembers()
+  const br = useBranches()
+  const reload = async () => { await reloadMembers(); br.reload() }
   const [tab, setTab] = useState('active')
   const [edit, setEdit] = useState(null)
   const [faces, setFaces] = useState({}) // member_id -> { url, enrolled_at }
@@ -67,10 +70,11 @@ export default function Employees() {
   useEffect(() => { loadFaces() }, [loadFaces])
 
   if (!members) return <Spinner />
+  const scoped = members.filter((m) => m.status === 'pending' || br.inScope(m.id, m.branch_id ?? null))
   const groups = {
-    active: members.filter((m) => m.status === 'active'),
-    pending: members.filter((m) => m.status === 'pending'),
-    inactive: members.filter((m) => m.status === 'inactive'),
+    active: scoped.filter((m) => m.status === 'active'),
+    pending: scoped.filter((m) => m.status === 'pending'),
+    inactive: scoped.filter((m) => m.status === 'inactive'),
   }
   const list = groups[tab]
 
@@ -113,6 +117,7 @@ export default function Employees() {
                   <div className="m-card-title">{m.full_name}{m.id === me.id ? ` (${t('emp.you')})` : ''}</div>
                   {(m.position || m.role === 'admin') && <div className="m-card-sub">{[m.position, m.role === 'admin' ? t('role.admin') : null].filter(Boolean).join(', ')}</div>}
                   <div className="m-card-sub">{fmtPhone(m.phone) || m.email}</div>
+                  {br.multi && m.status !== 'pending' && <div className="m-card-sub">📍 {br.nameOf(m.branch_id ?? null)}{m.any_branch ? ` (${t('br.any_short')})` : ''}</div>}
                   {(m.custom_schedule || !m.track_attendance || m.tg_user_id) && (
                     <div className="m-card-tags">
                       {m.tg_user_id && <span className="tag">{t('emp.tg_linked')}</span>}
@@ -166,6 +171,7 @@ export default function Employees() {
                   <td><div>{fmtPhone(m.phone) || '—'}</div><div className="muted small">{m.email}</div></td>
                   <td>
                     {t('role.' + m.role)}
+                    {br.multi && m.status !== 'pending' && <div className="muted small">📍 {br.nameOf(m.branch_id ?? null)}{m.any_branch ? ` (${t('br.any_short')})` : ''}</div>}
                     {!m.track_attendance && <div className="muted small">{t('emp.not_tracked')}</div>}
                     {m.tg_user_id && <div className="muted small">{t('emp.tg_linked')}</div>}
                   </td>
@@ -209,7 +215,9 @@ function EditMember({ m, face, onFaceReset, onClose, onSaved }) {
   const { company, member: me } = useAuth()
   const toast = useToast()
   const confirm = useConfirm()
+  const br = useBranches()
   const [f, setF] = useState({
+    branch_id: m.branch_id || '', any_branch: Boolean(m.any_branch),
     full_name: m.full_name, phone: m.phone || '', position: m.position || '',
     role: m.role, status: m.status, base_salary: m.base_salary ?? 0, start_date: m.start_date,
     track_attendance: m.track_attendance,
@@ -228,6 +236,7 @@ function EditMember({ m, face, onFaceReset, onClose, onSaved }) {
       full_name: f.full_name.trim(), phone: f.phone.trim() || null, position: f.position.trim() || null,
       role: f.role, status: f.status, base_salary: Number(f.base_salary) || 0, start_date: f.start_date,
       track_attendance: f.track_attendance, custom_schedule: f.custom_schedule,
+      ...(br.multi ? { branch_id: f.branch_id || null, any_branch: f.any_branch } : {}),
       ...(f.custom_schedule
         ? {
             work_start: f.work_start, work_end: f.work_end, grace_minutes: Number(f.grace_minutes) || 0,
@@ -304,8 +313,18 @@ function EditMember({ m, face, onFaceReset, onClose, onSaved }) {
         <Field label={`${t('col.salary')} (${company.currency})`} hint={t('emp.salary_hint')}>
           <MoneyInput value={f.base_salary} onChange={set('base_salary')} />
         </Field>
+        {br.multi && (
+          <Field label={t('br.branch')} hint={t('br.branch_hint')}>
+            <select value={f.branch_id} onChange={set('branch_id')}>
+              <option value="">{br.mainName}</option>
+              {br.active.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              {m.branch_id && !br.active.some((b) => b.id === m.branch_id) && <option value={m.branch_id}>{br.nameOf(m.branch_id)}</option>}
+            </select>
+          </Field>
+        )}
       </div>
       <div className="stack" style={{ marginTop: 16 }}>
+        {br.multi && <Toggle checked={f.any_branch} onChange={(v) => setF({ ...f, any_branch: v })} label={t('br.any_branch')} hint={t('br.any_branch_hint')} />}
         <Toggle checked={f.track_attendance} onChange={(v) => setF({ ...f, track_attendance: v })} label={t('emp.track')} hint={t('emp.track_hint')} />
         <Toggle checked={f.custom_schedule} onChange={(v) => setF({ ...f, custom_schedule: v })} label={t('emp.custom_schedule')} hint={t('emp.custom_schedule_hint')} />
         {f.custom_schedule && (

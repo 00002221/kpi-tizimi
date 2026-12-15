@@ -6,6 +6,7 @@ import { Alert, Button, Empty, Field, Modal, PageHeader, Spinner, useToast, useC
 import { cls, errorText, fmtDate, monthEnd, todayIn } from '../../lib/utils.js'
 import { TaskStatus } from '../employee/MyTasks.jsx'
 import useMembers from './useMembers.js'
+import { useBranches } from '../../lib/branches.jsx'
 import { MonthPicker } from '../../components/DatePickers.jsx'
 
 export default function Tasks() {
@@ -15,10 +16,11 @@ export default function Tasks() {
   const confirm = useConfirm()
   const today = todayIn(company.timezone)
   const { members } = useMembers()
+  const br = useBranches()
   const [month, setMonth] = useState(today.slice(0, 7))
   const [who, setWho] = useState('')
   const [status, setStatus] = useState('')
-  const [tasks, setTasks] = useState(null)
+  const [allTasks, setTasks] = useState(null)
   const [error, setError] = useState(null)
   const [edit, setEdit] = useState(null)
 
@@ -34,7 +36,8 @@ export default function Tasks() {
   }, [company.id, month, who, status, t])
   useEffect(() => { load() }, [load])
 
-  const active = useMemo(() => (members || []).filter((m) => m.status === 'active'), [members])
+  const tasks = useMemo(() => allTasks && allTasks.filter((x) => br.inScope(x.assignee_id)), [allTasks, br.inScope])
+  const active = useMemo(() => (members || []).filter((m) => m.status === 'active' && br.inScope(m.id, m.branch_id ?? null)), [members, br.inScope])
   const nameOf = useMemo(() => Object.fromEntries((members || []).map((m) => [m.id, m.full_name])), [members])
 
   const remove = async (task) => {

@@ -67,6 +67,11 @@ export default function CheckIn({ embedded }) {
   if (!today) return <Spinner />
 
   const office = today.office
+  // Belgi qo'yish mumkin bo'lgan joylar (filiallar). Eski baza — faqat 'office'
+  const places = today.offices?.length ? today.offices
+    : office.lat != null ? [{ lat: office.lat, lng: office.lng, radius_m: office.radius_m, name: null, is_home: true }] : []
+  const hasPlace = places.length > 0
+  const multi = Boolean(today.multi_branch)
   const att = today.attendance
   const s = today.schedule
   const checkedIn = Boolean(att?.check_in_at)
@@ -75,10 +80,16 @@ export default function CheckIn({ embedded }) {
   const busy = ['locating', 'refining', 'face', 'sending'].includes(phase)
 
   const locate = async (onRefine) => {
-    const target = office.lat != null ? { lat: office.lat, lng: office.lng, radius: office.radius_m } : null
+    const target = places.map((x) => ({ lat: x.lat, lng: x.lng, radius: x.radius_m }))
     const c = await getPosition(target, { onRefine })
     const p = { latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy }
-    p.distance = office.lat != null ? distanceM(office.lat, office.lng, p.latitude, p.longitude) : null
+    // Eng mos joy: hududi ichidagi (o'z filiali afzal), bo'lmasa eng yaqini — serverdagi tartib bilan bir xil
+    const best = places
+      .map((x) => ({ ...x, d: distanceM(x.lat, x.lng, p.latitude, p.longitude) }))
+      .sort((a, b) => (b.d <= b.radius_m) - (a.d <= a.radius_m) || b.is_home - a.is_home || a.d - b.d)[0]
+    p.distance = best ? best.d : null
+    p.radius = best?.radius_m
+    p.place = best?.name || null
     setPos(p)
     return p
   }
@@ -94,7 +105,7 @@ export default function CheckIn({ embedded }) {
     setPhase('locating')
     try {
       const p = await locate(() => setPhase('refining'))
-      if (p.distance != null && p.distance > office.radius_m) {
+      if (p.distance != null && p.distance > p.radius) {
         setError(t('err.OUT_OF_RANGE', { n: Math.round(p.distance) }))
         return setPhase('idle')
       }
@@ -171,14 +182,14 @@ export default function CheckIn({ embedded }) {
   // Ish kuni tugagach «Keldim» belgilanmaydi (server ham qabul qilmaydi)
   const dayOver = !checkedIn && today.is_workday && nowM > we
 
-  const inside = pos && pos.distance != null && pos.distance <= office.radius_m
+  const inside = pos && pos.distance != null && pos.distance <= pos.radius
   const busyLabel = phase === 'locating' ? t('checkin.locating') : phase === 'refining' ? t('checkin.refining') : phase === 'face' ? t('face.checking') : t('today.sending')
 
   return (
     <div className={cls('today', embedded && 'today-embedded')}>
       <section className={`hero hero-${state}`}>
         <div className="hero-top">
-          <span className="hero-company">{company?.name}</span>
+          <span className="hero-company">{company?.name}{office.branch ? ` · ${office.branch}` : ''}</span>
         </div>
         <div className="hero-date">{longDate(today.date, lang)}</div>
         <div className="hero-clock">{clock}</div>
@@ -186,11 +197,11 @@ export default function CheckIn({ embedded }) {
         <div className="hero-chips">
           {checkedIn && <span className="hero-fact">{t('today.came_at', { time: fmtTime(att.check_in_at, tz) })}</span>}
           {checkedOut && <span className="hero-fact">{t('today.left_at', { time: fmtTime(att.check_out_at, tz) })}</span>}
-          {!checkedOut && !dayOver && office.lat != null && (
+          {!checkedOut && !dayOver && hasPlace && (
             pos ? (
               <button className={cls('chip', !inside && 'chip-bad')} onClick={checkLocation}>
                 {inside && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>}
-                {inside ? t('today.in_office', { n: Math.round(pos.distance) }) : t('today.far', { d: fmtDist(pos.distance) })}
+                {inside ? t('today.in_office', { n: Math.round(pos.distance) }) : t('today.far', { d: fmtDist(pos.distance) })}{multi && pos.place ? ` · ${pos.place}` : ''}
               </button>
             ) : (
               <button className="chip" onClick={checkLocation}>{t('today.check_location')}</button>
@@ -201,7 +212,7 @@ export default function CheckIn({ embedded }) {
       </section>
 
       <div className="today-body">
-        {office.lat == null && <Alert kind="warn">{t('checkin.no_office')}</Alert>}
+        {!hasPlace && <Alert kind="warn">{t('checkin.no_office')}</Alert>}
         {error && (
           <Alert kind="error" action={action && <Button variant="ghost" size="sm" onClick={() => start(action)}>{t('common.retry')}</Button>}>
             {error}
@@ -240,7 +251,7 @@ export default function CheckIn({ embedded }) {
         {!checkedIn && !needsFace && !dayOver && (
           <>
             <p className="slide-hint">{office.require_selfie ? t('today.hint_selfie') : t('today.hint_gps')}</p>
-            <SlideConfirm label={t('today.slide_in')} clickLabel={t('today.click_in')} busyLabel={busyLabel} loading={busy} disabled={office.lat == null} onConfirm={() => start('in')} />
+            <SlideConfirm label={t('today.slide_in')} clickLabel={t('today.click_in')} busyLabel={busyLabel} loading={busy} disabled={!hasPlace} onConfirm={() => start('in')} />
           </>
         )}
         {checkedIn && !checkedOut && (

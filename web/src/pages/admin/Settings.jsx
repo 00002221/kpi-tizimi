@@ -9,6 +9,8 @@ import TimeInput from '../../components/TimeInput.jsx'
 import DayTimeline from '../../components/DayTimeline.jsx'
 import LocationFinder from '../../components/LocationFinder.jsx'
 import { validLatLng } from '../../lib/geo.js'
+import BranchesSettings from '../../components/BranchesSettings.jsx'
+import { useBranches } from '../../lib/branches.jsx'
 import PayRules, { payRulesError, payRulesFromDb, payRulesToDb } from '../../components/PayRules.jsx'
 
 const MapPicker = lazy(() => import('../../components/MapPicker.jsx'))
@@ -42,6 +44,7 @@ export default function Settings() {
   const { t } = useI18n()
   const { company, refresh } = useAuth()
   const toast = useToast()
+  const { multi, mainName } = useBranches()
   const initial = useMemo(() => pickCompany(company), [company])
   const [f, setF] = useState(initial)
   useEffect(() => setF(initial), [initial])
@@ -94,7 +97,7 @@ export default function Settings() {
 
       {/* Uzun sahifada bo'limlarga tez o'tish */}
       <nav className="settings-nav" aria-label={t('nav.settings')}>
-        {[['s-company', t('set.company')], ['s-office', t('set.office')], ['s-schedule', t('set.schedule')], ['s-pay', t('nav.salary')],
+        {[['s-company', t('set.company')], ['s-office', t('set.office')], ['s-branches', t('br.title')], ['s-schedule', t('set.schedule')], ['s-pay', t('nav.salary')],
           ['s-telegram', t('tg.title')], ['s-holidays', t('hol.title')], ['s-join', t('set.join_code')]].map(([id, label]) => (
           <a key={id} href={'#' + id} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{label}</a>
         ))}
@@ -119,7 +122,7 @@ export default function Settings() {
       </section>
 
       <section className="panel" id="s-office">
-        <h2>{t('set.office')}</h2>
+        <h2>{t('set.office')}{multi ? ` · ${mainName}` : ''}</h2>
         <p className="muted">{t('set.office_hint')}</p>
         <div className="office-grid">
           <Suspense fallback={<div className="map-box"><Spinner /></div>}>
@@ -146,8 +149,11 @@ export default function Settings() {
         </div>
       </section>
 
+      <div id="s-branches" className="anchor"><BranchesSettings /></div>
+
       <section className="panel" id="s-schedule">
         <h2>{t('set.schedule')}</h2>
+        {multi && <p className="muted">{t('br.schedule_note')}</p>}
         <div className="stack">
           <div className="presets" role="group" aria-label={t('set.presets')}>
             {[['09:00', '18:00'], ['08:00', '17:00'], ['10:00', '19:00']].map(([a, b]) => (

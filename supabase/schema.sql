@@ -237,7 +237,7 @@ create table if not exists public.tg_outbox (
 
 -- Ilova bazaning versiyasini tekshiradi (sayt yangi, baza eski bo'lib qolmasligi uchun)
 create or replace function public.schema_version() returns int
-language sql immutable as $$ select 11 $$;
+language sql immutable as $$ select 12 $$;
 
 create or replace function public.my_company_id() returns uuid
 language sql stable security definer set search_path = public as $$
@@ -596,6 +596,7 @@ end $$;
 --  KELDIM / KETDIM
 -- =====================================================================
 
+-- v12 da filiallar bilan qayta yozilgan (fayl oxirida)
 create or replace function public.my_today() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -674,6 +675,7 @@ end $$;
 -- Eski (yuz tekshiruvisiz) versiyani olib tashlash
 drop function if exists public.check_in(double precision, double precision, double precision, text);
 
+-- v12 da filiallar bilan qayta yozilgan (fayl oxirida)
 create or replace function public.check_in(p_lat double precision, p_lng double precision,
                                            p_accuracy double precision default null,
                                            p_selfie text default null,
@@ -771,6 +773,7 @@ begin
   return to_jsonb(a);
 end $$;
 
+-- v12 da filiallar bilan qayta yozilgan (fayl oxirida)
 create or replace function public.check_out(p_lat double precision, p_lng double precision,
                                             p_accuracy double precision default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -1941,6 +1944,403 @@ begin
   end loop;
 end $$;
 revoke execute on function public.run_personal_reminders() from public, anon, authenticated;
+
+-- =====================================================================
+--  v12: FILIALLAR (bir kompaniyada bir nechta ishxona)
+--  Asosiy filial = kompaniyaning o'zi (companies.office_*, jadvali). Qo'shimcha filiallar — branches.
+--  members.branch_id / attendance.branch_id = null → asosiy filial. Filial yo'q kompaniyada hech narsa o'zgarmaydi.
+-- =====================================================================
+
+create table if not exists public.branches (
+  id             uuid primary key default gen_random_uuid(),
+  company_id     uuid not null references public.companies(id) on delete cascade,
+  name           text not null check (length(btrim(name)) between 1 and 60),
+  office_lat     double precision,
+  office_lng     double precision,
+  radius_m       int  not null default 100 check (radius_m between 10 and 5000),
+  -- Filialning o'z ish jadvali (own_schedule = false bo'lsa — kompaniyaniki; bo'sh maydonlar ham kompaniyadan)
+  own_schedule   boolean not null default false,
+  work_start     time,
+  work_end       time,
+  grace_minutes  int check (grace_minutes between 0 and 240),
+  break_start    time,
+  break_end      time,
+  work_days      int[],
+  archived       boolean not null default false,
+  created_at     timestamptz not null default now()
+);
+create index if not exists branches_company_idx on public.branches(company_id);
+
+alter table public.companies  add column if not exists main_branch_name text
+  check (main_branch_name is null or length(btrim(main_branch_name)) between 1 and 60);
+-- Xodimning o'z filiali (null — asosiy) va boshqa filiallarda ham belgi qo'ya olishi
+alter table public.members    add column if not exists branch_id uuid references public.branches(id) on delete restrict;
+alter table public.members    add column if not exists any_branch boolean not null default false;
+-- Qaysi filialda «Keldim» bosilgan (null — asosiy)
+alter table public.attendance add column if not exists branch_id uuid references public.branches(id) on delete restrict;
+create index if not exists members_branch_idx    on public.members(branch_id)    where branch_id is not null;
+create index if not exists attendance_branch_idx on public.attendance(branch_id) where branch_id is not null;
+
+alter table public.branches enable row level security;
+drop policy if exists branches_select on public.branches;
+create policy branches_select on public.branches for select to authenticated
+  using (company_id = public.my_company_id());
+drop policy if exists branches_admin on public.branches;
+create policy branches_admin on public.branches for all to authenticated
+  using (company_id = public.my_company_id() and public.is_admin())
+  with check (company_id = public.my_company_id() and public.is_admin());
+grant select, insert, update, delete on public.branches to authenticated;
+grant all on public.branches to service_role;
+
+-- Filial boshqa kompaniyaga ko'chmaydi; xodimi bor filial arxivga o'tmaydi
+create or replace function public.branches_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.company_id := old.company_id;
+    if new.archived and not old.archived
+       and exists (select 1 from members where branch_id = old.id and status <> 'inactive') then
+      raise exception 'BRANCH_HAS_MEMBERS';
+    end if;
+  end if;
+  new.name := btrim(new.name);
+  return new;
+end $$;
+drop trigger if exists branches_guard on public.branches;
+create trigger branches_guard before insert or update on public.branches
+  for each row execute function public.branches_guard();
+
+-- Xodim faqat o'z kompaniyasining faol filialiga biriktiriladi
+create or replace function public.members_branch_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.branch_id is not null and (tg_op = 'INSERT' or new.branch_id is distinct from old.branch_id)
+     and not exists (select 1 from branches where id = new.branch_id and company_id = new.company_id and not archived) then
+    raise exception 'BAD_BRANCH';
+  end if;
+  return new;
+end $$;
+drop trigger if exists members_branch_guard on public.members;
+create trigger members_branch_guard before insert or update of branch_id on public.members
+  for each row execute function public.members_branch_guard();
+
+-- Amaldagi jadval: shaxsiy jadval → filial jadvali → kompaniya jadvali
+create or replace view public.member_schedule with (security_invoker = true) as
+with base as (
+  select m.*,
+    case when b.own_schedule then coalesce(b.work_start,    c.work_start)    else c.work_start    end as b_work_start,
+    case when b.own_schedule then coalesce(b.work_end,      c.work_end)      else c.work_end      end as b_work_end,
+    case when b.own_schedule then coalesce(b.grace_minutes, c.grace_minutes) else c.grace_minutes end as b_grace_minutes,
+    case when b.own_schedule then coalesce(b.break_start,   c.break_start)   else c.break_start   end as b_break_start,
+    case when b.own_schedule then coalesce(b.break_end,     c.break_end)     else c.break_end     end as b_break_end,
+    case when b.own_schedule then coalesce(b.work_days,     c.work_days)     else c.work_days     end as b_work_days
+  from members m join companies c on c.id = m.company_id
+  left join branches b on b.id = m.branch_id
+)
+select
+  id         as member_id,
+  company_id,
+  case when custom_schedule then coalesce(work_start,    b_work_start)    else b_work_start    end as work_start,
+  case when custom_schedule then coalesce(work_end,      b_work_end)      else b_work_end      end as work_end,
+  case when custom_schedule then coalesce(grace_minutes, b_grace_minutes) else b_grace_minutes end as grace_minutes,
+  case when custom_schedule then coalesce(break_start,   b_break_start)   else b_break_start   end as break_start,
+  case when custom_schedule then coalesce(break_end,     b_break_end)     else b_break_end     end as break_end,
+  case when custom_schedule then coalesce(work_days,     b_work_days)     else b_work_days     end as work_days
+from base;
+grant select on public.member_schedule to authenticated;
+
+-- Kompaniyada qo'shimcha (faol) filial bormi
+create or replace function public.company_multi_branch(p_company uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from branches where company_id = p_company and not archived)
+$$;
+
+-- Filial nomi (asosiy filialga nom berilmagan bo'lsa — tilga qarab)
+create or replace function public.branch_name(p_company uuid, p_branch uuid, p_lang text default 'uz') returns text
+language sql stable security definer set search_path = public as $$
+  select case when p_branch is null then
+           coalesce((select main_branch_name from companies where id = p_company),
+                    case p_lang when 'ru' then 'Основной филиал' when 'en' then 'Main branch' else 'Asosiy filial' end)
+         else (select name from branches where id = p_branch and company_id = p_company) end
+$$;
+
+-- Xodim belgi qo'ya oladigan joylar: o'z filiali (birinchi) va any_branch bo'lsa — qolgan faol filiallar
+create or replace function public.member_places(p_member uuid)
+returns table (branch_id uuid, name text, lat double precision, lng double precision, radius_m int, is_home boolean)
+language sql stable security definer set search_path = public as $$
+  with m as (select * from members where id = p_member),
+  places as (
+    select null::uuid as branch_id, c.main_branch_name as name, c.office_lat as lat, c.office_lng as lng, c.radius_m
+      from companies c join m on m.company_id = c.id
+    union all
+    select b.id, b.name, b.office_lat, b.office_lng, b.radius_m
+      from branches b join m on m.company_id = b.company_id
+     where not b.archived or b.id = m.branch_id
+  )
+  select p.branch_id, p.name, p.lat, p.lng, p.radius_m, (p.branch_id is not distinct from m.branch_id) as is_home
+    from places p cross join m
+   where p.branch_id is not distinct from m.branch_id
+      or (m.any_branch and exists (select 1 from branches b2 where b2.company_id = m.company_id and not b2.archived))
+   order by 6 desc, 2 nulls first
+$$;
+
+revoke execute on function public.company_multi_branch(uuid) from public, anon;
+revoke execute on function public.branch_name(uuid, uuid, text) from public, anon;
+revoke execute on function public.member_places(uuid) from public, anon, authenticated;
+grant execute on function public.company_multi_branch(uuid) to authenticated, service_role;
+grant execute on function public.branch_name(uuid, uuid, text) to authenticated, service_role;
+grant execute on function public.member_places(uuid) to service_role;
+
+-- Bugungi holat: 'office' — xodimning o'z filiali (eski sayt shuni ishlatadi), 'offices' — belgi qo'ya oladigan barcha joylar
+create or replace function public.my_today() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  m members; c companies; s member_schedule; a attendance; h record;
+  v_local timestamp; v_date date; v_holiday text; v_workday boolean; v_multi boolean; v_offices jsonb;
+begin
+  select * into m from members where user_id = auth.uid();
+  if m.id is null then raise exception 'NOT_MEMBER'; end if;
+  select * into c from companies where id = m.company_id;
+  select * into s from member_schedule where member_id = m.id;
+  v_local := now() at time zone c.timezone;
+  v_date := v_local::date;
+  select name into v_holiday from holidays where company_id = c.id and day = v_date;
+  v_workday := extract(isodow from v_date)::int = any(s.work_days) and not exists
+               (select 1 from holidays where company_id = c.id and day = v_date);
+  select * into a from attendance where member_id = m.id and work_date = v_date;
+  v_multi := company_multi_branch(c.id);
+  select * into h from member_places(m.id) p where p.is_home;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p.branch_id,
+           'name', coalesce(p.name, branch_name(c.id, p.branch_id, c.default_lang)),
+           'lat', p.lat, 'lng', p.lng, 'radius_m', p.radius_m, 'is_home', p.is_home)), '[]'::jsonb)
+    into v_offices from member_places(m.id) p where p.lat is not null and p.lng is not null;
+  return jsonb_build_object(
+    'date', v_date,
+    'now_local', to_char(v_local, 'YYYY-MM-DD"T"HH24:MI:SS'),
+    'is_workday', v_workday,
+    'holiday', v_holiday,
+    'schedule', jsonb_build_object('work_start', s.work_start, 'work_end', s.work_end,
+                  'grace_minutes', s.grace_minutes, 'break_start', s.break_start,
+                  'break_end', s.break_end, 'work_days', s.work_days),
+    'office', jsonb_build_object('lat', h.lat, 'lng', h.lng, 'radius_m', h.radius_m,
+                  'require_selfie', c.require_selfie, 'timezone', c.timezone, 'name', c.name,
+                  'branch', case when v_multi then branch_name(c.id, m.branch_id, c.default_lang) end),
+    'offices', v_offices,
+    'multi_branch', v_multi,
+    'face', jsonb_build_object('required', c.require_selfie and c.face_check,
+                  'enrolled', exists (select 1 from face_profiles f where f.member_id = m.id)),
+    'attendance', case when a.id is null then null else to_jsonb(a) end
+  );
+end $$;
+
+create or replace function public.check_in(p_lat double precision, p_lng double precision,
+  p_accuracy double precision default null, p_selfie text default null, p_face jsonb default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  m members; c companies; s member_schedule; a attendance; pl record;
+  v_now timestamptz := now(); v_local timestamp; v_date date; v_time time;
+  v_dist double precision; v_workday boolean; v_late int := 0; v_status text := 'present';
+  v_ref real[]; v_face real[]; v_face_status text; v_face_dist real;
+begin
+  select * into m from members where user_id = auth.uid();
+  if m.id is null then raise exception 'NOT_MEMBER'; end if;
+  if m.status <> 'active' then raise exception 'NOT_ACTIVE'; end if;
+  select * into c from companies where id = m.company_id;
+  if c.status <> 'active' then raise exception 'NOT_ACTIVE'; end if;
+  if p_lat is null or p_lng is null or abs(p_lat) > 90 or abs(p_lng) > 180 then raise exception 'BAD_LOCATION'; end if;
+  -- Eng mos joy: hududi ichidagilar avval, ulardan o'z filiali, keyin eng yaqini
+  select p.*, geo_distance_m(p_lat, p_lng, p.lat, p.lng) as dist into pl
+    from member_places(m.id) p where p.lat is not null and p.lng is not null
+   order by (geo_distance_m(p_lat, p_lng, p.lat, p.lng) <= p.radius_m) desc, p.is_home desc,
+            geo_distance_m(p_lat, p_lng, p.lat, p.lng)
+   limit 1;
+  if not found then raise exception 'NO_OFFICE_LOCATION'; end if;
+  v_date := (v_now at time zone c.timezone)::date;
+  if exists (select 1 from attendance where member_id = m.id and work_date = v_date and check_in_at is not null) then
+    raise exception 'ALREADY_CHECKED_IN';
+  end if;
+
+  -- Ish kuni tugagach «Keldim» qabul qilinmaydi (dam olish kunlari cheklanmaydi)
+  select * into s from member_schedule where member_id = m.id;
+  if extract(isodow from v_date)::int = any(s.work_days)
+     and not exists (select 1 from holidays where company_id = c.id and day = v_date)
+     and (v_now at time zone c.timezone)::time > s.work_end then
+    raise exception 'WORKDAY_OVER' using hint = to_char(s.work_end, 'HH24:MI');
+  end if;
+
+  -- Juda noaniq joylashuv (masalan, IP bo'yicha) qabul qilinmaydi
+  if p_accuracy is not null and p_accuracy > greatest(pl.radius_m * 2, 300) then
+    raise exception 'LOW_ACCURACY' using hint = round(p_accuracy)::text;
+  end if;
+  v_dist := pl.dist;
+  if v_dist > pl.radius_m then
+    raise exception 'OUT_OF_RANGE' using hint = round(v_dist)::text;
+  end if;
+
+  if c.require_selfie then
+    if p_selfie is null then raise exception 'SELFIE_REQUIRED'; end if;
+    if p_selfie not like (c.id::text || '/' || auth.uid()::text || '/%')
+       or not exists (select 1 from storage.objects where bucket_id = 'selfies' and name = p_selfie) then
+      raise exception 'SELFIE_INVALID';
+    end if;
+    -- Selfida yuz bo'lishi shart (yuz yo'q rasm — masalan, xona surati — qabul qilinmaydi)
+    if jsonb_to_face(p_face) is null then raise exception 'NO_FACE'; end if;
+  end if;
+
+  -- Yuzni namunaga solishtirish: mos kelmasa ham kelish yoziladi, lekin "shubhali" deb belgilanadi
+  if c.require_selfie and c.face_check then
+    select descriptor into v_ref from face_profiles where member_id = m.id;
+    if v_ref is null then raise exception 'FACE_NOT_ENROLLED'; end if;
+    v_face := jsonb_to_face(p_face);
+    if v_face is null then
+      v_face_status := 'no_face';
+    else
+      v_face_dist := face_distance(v_ref, v_face);
+      v_face_status := case when v_face_dist <= c.face_threshold then 'match' else 'mismatch' end;
+    end if;
+  end if;
+
+  v_local := v_now at time zone c.timezone;
+  v_date := v_local::date;
+  v_time := v_local::time;
+  v_workday := extract(isodow from v_date)::int = any(s.work_days)
+               and not exists (select 1 from holidays where company_id = c.id and day = v_date);
+
+  if v_workday then
+    v_late := greatest(0, floor(extract(epoch from (v_time - s.work_start)) / 60))::int;
+    if v_late > s.grace_minutes then v_status := 'late'; else v_late := 0; end if;
+  end if;
+
+  select * into a from attendance where member_id = m.id and work_date = v_date for update;
+  if a.id is not null and a.check_in_at is not null then raise exception 'ALREADY_CHECKED_IN'; end if;
+
+  if a.id is null then
+    insert into attendance (company_id, member_id, work_date, status, check_in_at, check_in_lat, check_in_lng,
+                            check_in_accuracy, check_in_distance, check_in_selfie, late_minutes,
+                            face_status, face_distance, branch_id)
+    values (c.id, m.id, v_date, v_status, v_now, p_lat, p_lng, p_accuracy, round(v_dist), p_selfie, v_late,
+            v_face_status, v_face_dist, pl.branch_id)
+    returning * into a;
+  else
+    update attendance
+       set status = v_status, check_in_at = v_now, check_in_lat = p_lat, check_in_lng = p_lng,
+           check_in_accuracy = p_accuracy, check_in_distance = round(v_dist),
+           check_in_selfie = p_selfie, late_minutes = v_late,
+           face_status = v_face_status, face_distance = v_face_dist, branch_id = pl.branch_id
+     where id = a.id
+    returning * into a;
+  end if;
+  return to_jsonb(a);
+end $$;
+
+-- «Ketdim»: belgi qo'ya oladigan joylardan birida yoki bugun kelgan filialda
+create or replace function public.check_out(p_lat double precision, p_lng double precision,
+  p_accuracy double precision default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  m members; c companies; s member_schedule; a attendance;
+  v_now timestamptz := now(); v_local timestamp; v_date date; v_time time; v_in time;
+  v_dist double precision; v_rad int; v_workday boolean; v_early int := 0; v_worked int; v_break int := 0;
+begin
+  select * into m from members where user_id = auth.uid();
+  if m.id is null then raise exception 'NOT_MEMBER'; end if;
+  if m.status <> 'active' then raise exception 'NOT_ACTIVE'; end if;
+  select * into c from companies where id = m.company_id;
+  if c.status <> 'active' then raise exception 'NOT_ACTIVE'; end if;
+  if p_lat is null or p_lng is null then raise exception 'BAD_LOCATION'; end if;
+  v_local := v_now at time zone c.timezone;
+  v_date := v_local::date;
+  v_time := v_local::time;
+
+  select x.d, x.r into v_dist, v_rad from (
+    select geo_distance_m(p_lat, p_lng, p.lat, p.lng) as d, p.radius_m as r
+      from member_places(m.id) p where p.lat is not null and p.lng is not null
+    union all
+    select geo_distance_m(p_lat, p_lng, b.office_lat, b.office_lng), b.radius_m
+      from attendance a2 join branches b on b.id = a2.branch_id
+     where a2.member_id = m.id and a2.work_date = v_date and b.office_lat is not null and b.office_lng is not null
+  ) x order by (x.d <= x.r) desc, x.d limit 1;
+  if v_dist is null then raise exception 'NO_OFFICE_LOCATION'; end if;
+  if v_dist > v_rad then
+    raise exception 'OUT_OF_RANGE' using hint = round(v_dist)::text;
+  end if;
+
+  select * into s from member_schedule where member_id = m.id;
+
+  select * into a from attendance where member_id = m.id and work_date = v_date for update;
+  if a.id is null or a.check_in_at is null then raise exception 'NOT_CHECKED_IN'; end if;
+  if a.check_out_at is not null then raise exception 'ALREADY_CHECKED_OUT'; end if;
+
+  v_workday := extract(isodow from v_date)::int = any(s.work_days)
+               and not exists (select 1 from holidays where company_id = c.id and day = v_date);
+  if v_workday then
+    v_early := greatest(0, ceil(extract(epoch from (s.work_end - v_time)) / 60))::int;
+  end if;
+
+  v_in := (a.check_in_at at time zone c.timezone)::time;
+  if s.break_start is not null and s.break_end is not null and s.break_end > s.break_start then
+    v_break := greatest(0, floor(extract(epoch from (least(v_time, s.break_end) - greatest(v_in, s.break_start))) / 60))::int;
+  end if;
+  v_worked := greatest(0, floor(extract(epoch from (v_now - a.check_in_at)) / 60)::int - v_break);
+
+  update attendance
+     set check_out_at = v_now, check_out_lat = p_lat, check_out_lng = p_lng,
+         check_out_accuracy = p_accuracy, check_out_distance = round(v_dist),
+         early_leave_minutes = v_early, worked_minutes = v_worked
+   where id = a.id
+  returning * into a;
+  return to_jsonb(a);
+end $$;
+
+-- Telegram xabarlari uchun: "📍 Filial" qatori (filial yo'q kompaniyada — bo'sh)
+create or replace function public.tg_branch_line(p_company uuid, p_branch uuid, p_home uuid, p_lang text) returns text
+language sql stable security definer set search_path = public as $$
+  select case when not company_multi_branch(p_company) then ''
+    else E'\n📍 ' || branch_name(p_company, p_branch, p_lang)
+         || case when p_branch is distinct from p_home then
+              case p_lang when 'ru' then ' (свой филиал: ' when 'en' then ' (home branch: ' else ' (o''z filiali: ' end
+              || branch_name(p_company, p_home, p_lang) || ')'
+            else '' end
+  end
+$$;
+revoke execute on function public.tg_branch_line(uuid, uuid, uuid, text) from public, anon, authenticated;
+
+create or replace function public.schema_version() returns int
+language sql immutable as $$ select 12 $$;
+
+-- Mavjud funksiyalarga aniq o'zgartirishlar (matn topilmasa — xato, hech narsa qo'llanmaydi)
+do $patch$
+declare d text; n text;
+begin
+  -- 1) Guruhga «keldi/kechikdi/ketdi» xabarlarida filial nomi
+  d := pg_get_functiondef('public.attendance_notify()'::regprocedure);
+  n := replace(d, 'if v_msg is not null then perform tg_send_photo(new.company_id, v_msg, array[new.check_in_selfie]); end if;',
+    'if v_msg is not null then perform tg_send_photo(new.company_id, v_msg || tg_branch_line(new.company_id, new.branch_id, (select branch_id from members where id = new.member_id), v_lang), array[new.check_in_selfie]); end if;');
+  if n = d then raise exception 'attendance_notify: kelish qatori topilmadi'; end if;
+  d := n;
+  n := replace(d, E'    perform tg_send(new.company_id, v_msg);\n  end if;\n  return new;',
+    E'    perform tg_send(new.company_id, v_msg || tg_branch_line(new.company_id, new.branch_id, (select branch_id from members where id = new.member_id), v_lang));\n  end if;\n  return new;');
+  if n = d then raise exception 'attendance_notify: ketish qatori topilmadi'; end if;
+  execute n;
+
+  -- 2) Kunlik hisobotda "hali kelmaganlar" yonida filial
+  d := pg_get_functiondef('public.send_daily_summaries()'::regprocedure);
+  n := replace(d, 'select m.id, m.full_name from members m join member_schedule s on s.member_id = m.id',
+    'select m.id, m.full_name || case when company_multi_branch(r.id) then '' ('' || branch_name(r.id, m.branch_id, r.default_lang) || '')'' else '''' end as full_name from members m join member_schedule s on s.member_id = m.id');
+  if n = d then raise exception 'send_daily_summaries: qator topilmadi'; end if;
+  execute n;
+
+  -- 3) Admin qo'lda «keldi» qo'yganda — xodimning o'z filiali
+  d := pg_get_functiondef('public.admin_set_checkin(uuid,date,time)'::regprocedure);
+  n := replace(d, E'insert into attendance (company_id, member_id, work_date, status, check_in_at, late_minutes, edited_by, edited_at)\n    values (c.id, m.id, p_date, v_status, v_in, v_late, my_member_id(), now())',
+    E'insert into attendance (company_id, member_id, work_date, status, check_in_at, late_minutes, edited_by, edited_at, branch_id)\n    values (c.id, m.id, p_date, v_status, v_in, v_late, my_member_id(), now(), m.branch_id)');
+  if n = d then raise exception 'admin_set_checkin: insert topilmadi'; end if;
+  d := n;
+  n := replace(d, E'update attendance set status = v_status, check_in_at = v_in, late_minutes = v_late,\n           edited_by',
+    E'update attendance set status = v_status, check_in_at = v_in, late_minutes = v_late,\n           branch_id = coalesce(branch_id, m.branch_id), edited_by');
+  if n = d then raise exception 'admin_set_checkin: update topilmadi'; end if;
+  execute n;
+end $patch$;
 
 -- =====================================================================
 --  KUNLIK TELEGRAM HISOBOTI UCHUN JADVAL (pg_cron)
