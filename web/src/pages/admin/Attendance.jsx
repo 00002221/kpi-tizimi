@@ -8,6 +8,7 @@ import { exportXlsx } from '../../lib/excel.js'
 import { fromMin, toMin } from '../../components/DayTimeline.jsx'
 import TimeInput from '../../components/TimeInput.jsx'
 import useMembers from './useMembers.js'
+import { useBranches } from '../../lib/branches.jsx'
 import { cls, errorText, fmtDate, fmtMinutes, fmtTime, todayIn } from '../../lib/utils.js'
 import { MonthPicker, DayPicker } from '../../components/DatePickers.jsx'
 
@@ -126,7 +127,16 @@ function Daily() {
   const tz = company.timezone
   const today = todayIn(tz)
   const [date, setDate] = useState(today)
-  const [rows, setRows] = useState(null)
+  const [allRows, setRows] = useState(null)
+  const br = useBranches()
+  const [where, setWhere] = useState({}) // attendance_id -> qaysi filialda kelgan (null — asosiy)
+  const rows = useMemo(() => allRows && allRows.filter((r) => br.inScope(r.member_id)), [allRows, br.inScope])
+  // Boshqa filialda kelgan bo'lsa — o'sha filial nomi
+  const otherPlace = (r) => {
+    if (!br.multi || !r.attendance_id || !(r.attendance_id in where)) return null
+    const at = where[r.attendance_id]
+    return at !== (br.homeOf[r.member_id] ?? null) ? br.nameOf(at) : null
+  }
   const [urls, setUrls] = useState({})
   const [refs, setRefs] = useState({}) // member_id -> yuz namunasi rasmi
   const [error, setError] = useState(null)
@@ -149,6 +159,10 @@ function Daily() {
     setError(null)
     const sorted = [...data].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.full_name.localeCompare(b.full_name))
     setRows(sorted)
+    if (br.multi) {
+      const { data: w } = await supabase.from('attendance').select('id, branch_id').eq('company_id', company.id).eq('work_date', date)
+      setWhere(Object.fromEntries((w || []).map((x) => [x.id, x.branch_id ?? null])))
+    }
     const { data: profiles } = await supabase.from('face_profiles').select('member_id, photo_path').eq('company_id', company.id)
     setRefs(Object.fromEntries((profiles || []).map((p) => [p.member_id, p.photo_path])))
     const paths = [...sorted.map((r) => r.check_in_selfie), ...(profiles || []).map((p) => p.photo_path)].filter(Boolean)
@@ -156,7 +170,7 @@ function Daily() {
       const { data: signed } = await supabase.storage.from('selfies').createSignedUrls(paths, 3600)
       setUrls(Object.fromEntries((signed || []).filter((s) => s.signedUrl).map((s) => [s.path, s.signedUrl])))
     } else setUrls({})
-  }, [date, t, company.id])
+  }, [date, t, company.id, br.multi])
   useEffect(() => { load() }, [load])
 
   const shown = useMemo(() => (rows || []).filter((r) => matchFilter(r, filter)), [rows, filter])
@@ -173,6 +187,7 @@ function Daily() {
     rows: rows.map((r) => ({
       [t('col.employee')]: r.full_name,
       [t('col.position')]: r.position || '',
+      ...(br.multi ? { [t('br.branch')]: br.nameOf(br.homeOf[r.member_id] ?? null), [t('br.came_at')]: r.attendance_id && r.attendance_id in where ? br.nameOf(where[r.attendance_id]) : '' } : {}),
       [t('col.status')]: t('status.' + r.status),
       [t('col.in')]: r.check_in_at ? fmtTime(r.check_in_at, tz) : '',
       [t('col.out')]: r.check_out_at ? fmtTime(r.check_out_at, tz) + (r.check_out_auto ? ` (${t('att.auto_out')})` : '') : '',
@@ -199,7 +214,7 @@ function Daily() {
         {shown.length > 0 && (
         <section className="panel only-mobile">
           <h2>{t('att.who_when')}</h2>
-          <Arrivals rows={shown} tz={tz} grace={grace} onOpen={(r) => r.status !== 'future' && setEdit(r)} />
+          <Arrivals rows={shown} tz={tz} grace={grace} placeOf={otherPlace} onOpen={(r) => r.status !== 'future' && setEdit(r)} />
         </section>
         )}
         {shown.length > 0 && (() => {
@@ -219,7 +234,7 @@ function Daily() {
             <tbody>
               {shown.map((r) => (
                 <tr key={r.member_id} className={cls(!r.expected && !r.attendance_id && 'row-dim')}>
-                  <td><div className="cell-name">{r.full_name}</div>{r.position && <div className="muted small">{r.position}</div>}</td>
+                  <td><div className="cell-name">{r.full_name}</div>{r.position && <div className="muted small">{r.position}</div>}{otherPlace(r) && <div className="muted small">📍 {otherPlace(r)}</div>}</td>
                   <td><StatusBadge status={r.status} minutes={r.late_minutes} />{r.note && <div className="muted small">{r.note}</div>}</td>
                   <td>{fmtTime(r.check_in_at, tz)}</td>
                   {hasOut && <>
@@ -308,7 +323,7 @@ function DaySummary({ rows, value, onChange }) {
 const ARR_ORDER = { present: 0, late: 0, not_yet: 1, absent: 2, excused: 3, holiday: 4, off: 5, future: 6 }
 
 // Telefonda: kim qachon keldi — har bir xodim uchun ish boshlanishi atrofidagi shkala
-function Arrivals({ rows, tz, grace = {}, onOpen }) {
+function Arrivals({ rows, tz, grace = {}, placeOf = () => null, onOpen }) {
   const { t } = useI18n()
   const starts = rows.map((r) => toMin(r.work_start)).filter((v) => v != null)
   const minS = starts.length ? Math.min(...starts) : 540
@@ -350,6 +365,7 @@ function Arrivals({ rows, tz, grace = {}, onOpen }) {
           <button key={r.member_id} className="arr-row" onClick={() => onOpen(r)} aria-label={`${r.full_name}: ${t('status.' + r.status)}${inM != null ? ', ' + fromMin(inM) : ''}`}>
             <span className="arr-name">
               <span className="arr-name-top">{short(r.full_name)}{flagged && <span className="arr-flag" title={t('face.mismatch')}>!</span>}</span>
+              {placeOf(r) && <span className="arr-out">📍 {placeOf(r)}</span>}
               {inM != null && (
                 r.check_out_auto ? <span className="arr-out out-auto">{t('att.out_none')}</span>
                   : r.check_out_at ? <span className={`arr-out${r.early_leave_minutes > 0 ? ' out-early' : ''}`}>{t('att.out_at', { t: fmtTime(r.check_out_at, tz) })}</span>
@@ -509,7 +525,9 @@ function Monthly() {
   const { t } = useI18n()
   const { company } = useAuth()
   const [month, setMonth] = useState(todayIn(company.timezone).slice(0, 7))
-  const [data, setData] = useState(null)
+  const [raw, setData] = useState(null)
+  const br = useBranches()
+  const data = useMemo(() => raw && { ...raw, matrix: raw.matrix.filter((m) => br.inScope(m.member_id)) }, [raw, br.inScope])
   const [error, setError] = useState(null)
   const [edit, setEdit] = useState(null) // { row, date, selfie }
   const [reload, setReload] = useState(0)
@@ -561,6 +579,7 @@ function Monthly() {
       const r = data.byId[m.member_id] || {}
       return {
         [t('col.employee')]: m.full_name,
+        ...(br.multi ? { [t('br.branch')]: br.nameOf(br.homeOf[m.member_id] ?? null) } : {}),
         [t('rep.planned')]: r.planned_days, [t('rep.on_time')]: r.on_time_days, [t('rep.late')]: r.late_days,
         [t('rep.absent')]: r.absent_days, [t('rep.excused')]: r.excused_days,
         [t('col.late_min')]: r.late_minutes, [t('col.early_min')]: r.early_minutes,

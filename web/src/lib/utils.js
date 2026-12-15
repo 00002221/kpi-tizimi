@@ -83,7 +83,7 @@ function browserOnce() {
 // Bitta o'lchov: Telegram ichida — Telegram'ning joylashuv xizmati (mavjud bo'lsa), aks holda brauzer
 const readOnce = () => telegramLocation() || browserOnce()
 
-// target = { lat, lng, radius } (ishxona). Birinchi o'lchov hududdan tashqarida chiqsa,
+// target = { lat, lng, radius } (ishxona) yoki ularning ro'yxati. Birinchi o'lchov hududdan tashqarida chiqsa,
 // telefon eski (keshdagi) joylashuvni bergan bo'lishi mumkin: Android'da Telegram ba'zan
 // bir necha soat oldingi joyni "±12 m" aniqlik bilan qaytaradi (Zulhumor, 15-dekabr).
 // Shunda refineMs davomida yangi o'lchovlar olinadi — brauzer watchPosition (keshsiz) va
@@ -91,8 +91,10 @@ const readOnce = () => telegramLocation() || browserOnce()
 // bo'lmasa — eng oxirgi yangi o'lchov (brauzerniki afzal). onRefine — UI'ga "kuting" deyish uchun.
 export async function getPosition(target = null, { refineMs = 12000, onRefine } = {}) {
   const first = await readOnce()
-  if (!target || target.lat == null || target.lng == null) return first
-  const inside = (p) => distanceM(target.lat, target.lng, p.latitude, p.longitude) <= target.radius
+  // target — bitta joy yoki bir nechta (filiallar): birortasining hududida bo'lsa yetarli
+  const targets = (Array.isArray(target) ? target : [target]).filter((x) => x && x.lat != null && x.lng != null)
+  if (!targets.length) return first
+  const inside = (p) => targets.some((x) => distanceM(x.lat, x.lng, p.latitude, p.longitude) <= x.radius)
   if (inside(first)) return first
   onRefine?.()
   return new Promise((resolve) => {

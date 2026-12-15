@@ -887,3 +887,14 @@ a.tile:hover { transform: translateY(-1px); }
 .issue-absent .issue-text::before { background: var(--pom); }
 .issue-excused .issue-text::before { background: var(--violet); }
 .issue-early .issue-text::before { background: var(--lapis); opacity: .55; }
+
+/* Filiallar (v12) */
+.branch-filter { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 0 8px; }
+.branch-filter select { width: auto; min-width: 150px; }
+.br-list { display: flex; flex-direction: column; border: 1px solid var(--line, #e3e5ee); border-radius: 12px; overflow: hidden; margin: 12px 0; }
+.br-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: none; border: 0; border-top: 1px solid var(--line, #e3e5ee); text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.br-row:first-child { border-top: 0; }
+.br-row:hover { background: rgba(35, 37, 92, .04); }
+.br-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.br-archived { opacity: .6; }
+.sub-h { margin: 8px 0 0; font-size: 15px; }

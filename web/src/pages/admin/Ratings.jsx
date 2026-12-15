@@ -5,6 +5,7 @@ import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Button, Empty, PageHeader, Spinner, useToast } from '../../components/ui.jsx'
 import { errorText, todayIn } from '../../lib/utils.js'
 import useMembers from './useMembers.js'
+import { useBranches } from '../../lib/branches.jsx'
 import { MonthPicker } from '../../components/DatePickers.jsx'
 
 export default function Ratings() {
@@ -12,6 +13,7 @@ export default function Ratings() {
   const { company, member } = useAuth()
   const toast = useToast()
   const { members } = useMembers()
+  const br = useBranches()
   const [month, setMonth] = useState(todayIn(company.timezone).slice(0, 7))
   const [saved, setSaved] = useState(null)
   const [draft, setDraft] = useState({})
@@ -32,7 +34,7 @@ export default function Ratings() {
     return () => { alive = false }
   }, [company.id, period, t])
 
-  const people = useMemo(() => (members || []).filter((m) => m.status === 'active' && m.track_attendance), [members])
+  const people = useMemo(() => (members || []).filter((m) => m.status === 'active' && m.track_attendance && br.inScope(m.id, m.branch_id ?? null)), [members, br.inScope])
   const changed = people.filter((p) => {
     const a = draft[p.id], b = saved?.[p.id]
     return a?.score && (a.score !== b?.score || (a.comment || '') !== (b?.comment || ''))

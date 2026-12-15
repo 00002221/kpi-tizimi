@@ -13,6 +13,7 @@ import Payroll from './Payroll.jsx'
 import Settings from './Settings.jsx'
 import Platform from './Platform.jsx'
 import CheckIn from '../employee/CheckIn.jsx'
+import { BranchFilter, BranchProvider } from '../../lib/branches.jsx'
 import Profile from '../employee/Profile.jsx'
 
 const I = {
@@ -30,7 +31,7 @@ const I = {
   building: <path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M2 21h20M8 8h3M8 12h3M8 16h3" />,
 }
 // Sayt kutayotgan baza versiyasi (supabase/schema.sql dagi schema_version() bilan bir xil bo'lsin)
-export const REQUIRED_DB = 11
+export const REQUIRED_DB = 12
 
 // Sayt yangilanib, baza eski qolsa — adminga darhol ko'rinadigan ogohlantirish
 function DbVersionWarning() {
@@ -89,7 +90,11 @@ export default function AdminShell() {
   ]
   const moreActive = moreItems.some((m) => loc.pathname === m.to)
 
+  // Filial tanlovi — ma'lumot sahifalarida (sozlamalar va shaxsiy sahifalarda emas)
+  const scoped = ['/', '/attendance', '/employees', '/tasks', '/ratings', '/payroll'].includes(loc.pathname)
+
   return (
+    <BranchProvider>
     <div className="admin-shell">
       <aside className="sidebar">
         <div className="sidebar-brand">
@@ -117,6 +122,7 @@ export default function AdminShell() {
       <div className="admin-main">
         <main className="admin-content">
           <DbVersionWarning />
+          {scoped && <BranchFilter />}
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/attendance" element={<Attendance />} />
@@ -157,5 +163,6 @@ export default function AdminShell() {
         </div>
       </Modal>
     </div>
+    </BranchProvider>
   )
 }

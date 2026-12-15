@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
+import { useBranches } from '../../lib/branches.jsx'
 import { Alert, Button, Empty, Field, Modal, PageHeader, Spinner, useConfirm, useToast } from '../../components/ui.jsx'
 import MoneyInput from '../../components/MoneyInput.jsx'
 import { groupAdvances, loadAdvances, sumAdvances } from '../../lib/advances.js'
@@ -33,7 +34,9 @@ export default function Payroll() {
   const simple = Number(company.kpi_salary_share) === 0
   const thisMonth = todayIn(company.timezone).slice(0, 7)
   const [month, setMonth] = useState(thisMonth)
-  const [rows, setRows] = useState(null)
+  const [allRows, setRows] = useState(null)
+  const br = useBranches()
+  const rows = useMemo(() => allRows && allRows.filter((r) => br.inScope(r.member_id)), [allRows, br.inScope])
   const [error, setError] = useState(null)
   const [detail, setDetail] = useState(null)
   const [adv, setAdv] = useState({}) // member_id -> avanslar ro'yxati
@@ -67,8 +70,9 @@ export default function Payroll() {
   }, [month, advVer, t])
 
   const advOf = (id) => sumAdvances(adv[id])
-  const anyAdv = Object.keys(adv).length > 0
-  const totalAdv = Object.values(adv).reduce((s, l) => s + sumAdvances(l), 0)
+  const advScoped = Object.entries(adv).filter(([id]) => br.inScope(id))
+  const anyAdv = advScoped.length > 0
+  const totalAdv = advScoped.reduce((s, [, l]) => s + sumAdvances(l), 0)
 
   const deleteAdvance = async (a) => {
     if (!await confirm(t('adv.delete_confirm', { n: fmtMoney(a.amount, cur) }))) return
@@ -96,6 +100,7 @@ export default function Payroll() {
     rows: rows.map((r) => ({
       [t('col.employee')]: r.full_name,
       [t('col.position')]: r.position || '',
+      ...(br.multi ? { [t('br.branch')]: br.nameOf(br.homeOf[r.member_id] ?? null) } : {}),
       [t('rep.planned')]: r.planned_days,
       [t('rep.on_time')]: r.on_time_days,
       [t('rep.late')]: r.late_days,

@@ -5,6 +5,7 @@ import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Empty, PageHeader, Spinner, StatusBadge } from '../../components/ui.jsx'
+import { useBranches } from '../../lib/branches.jsx'
 import { nowTimeIn, addDays, errorText, fmtDate, fmtNum, fmtTime, todayIn } from '../../lib/utils.js'
 
 export const CHART = {
@@ -30,6 +31,22 @@ function ChartTooltip({ active, payload, label }) {
 
 const toMin = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
 
+// attendance_grid qatorlaridan daily_stats ko'rinishi
+function aggregate(rows) {
+  const by = new Map()
+  for (const g of rows) {
+    const x = by.get(g.day) || { day: g.day, expected: 0, on_time: 0, late: 0, absent: 0, excused: 0, not_yet: 0 }
+    if (g.expected) x.expected++
+    if (g.status === 'present') x.on_time++
+    else if (g.status === 'late') x.late++
+    else if (g.status === 'absent') x.absent++
+    else if (g.status === 'excused') x.excused++
+    else if (g.status === 'not_yet') x.not_yet++
+    by.set(g.day, x)
+  }
+  return [...by.values()].sort((a, b) => (a.day < b.day ? -1 : 1))
+}
+
 export default function Dashboard() {
   const { t } = useI18n()
   const { company } = useAuth()
@@ -37,12 +54,16 @@ export default function Dashboard() {
   const today = todayIn(tz)
   const [d, setD] = useState(null)
   const [error, setError] = useState(null)
+  const br = useBranches()
 
   useEffect(() => {
     let alive = true
     Promise.all([
       supabase.rpc('attendance_grid', { p_from: today, p_to: today }),
-      supabase.rpc('daily_stats', { p_from: addDays(today, -29), p_to: today }),
+      // Filiallar bo'lsa — kunlik ro'yxatdan (filial bo'yicha ajratish uchun), aks holda tayyor statistika
+      br.multi
+        ? supabase.rpc('attendance_grid', { p_from: addDays(today, -29), p_to: today })
+        : supabase.rpc('daily_stats', { p_from: addDays(today, -29), p_to: today }),
       supabase.rpc('month_report', { p_month: today }),
       supabase.from('members').select('id', { count: 'exact', head: true }).eq('company_id', company.id).eq('status', 'pending'),
       supabase.from('company_telegram').select('enabled').eq('company_id', company.id).maybeSingle(),
@@ -52,20 +73,25 @@ export default function Dashboard() {
       if (err) setError(errorText(err, t))
       setD({
         today: grid.data || [],
-        stats: (stats.data || []).filter((r) => r.expected > 0),
+        stats: stats.data || [],
+        statsRaw: br.multi,
         report: rep.data || [],
         pending: pending.count || 0,
         tgEnabled: tg.data?.enabled,
       })
     })
     return () => { alive = false }
-  }, [company.id, today, t])
+  }, [company.id, today, t, br.multi])
 
   if (!d) return <Spinner />
+  // Tanlangan filial bo'yicha
+  const today_ = d.today.filter((r) => br.inScope(r.member_id))
+  const report_ = d.report.filter((r) => br.inScope(r.member_id))
+  const stats_ = (d.statsRaw ? aggregate(d.stats.filter((r) => br.inScope(r.member_id))) : d.stats).filter((r) => r.expected > 0)
   const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 860px)').matches
 
   const simple = Number(company.kpi_salary_share) === 0
-  const exp = d.today.filter((r) => r.expected || ['present', 'late'].includes(r.status))
+  const exp = today_.filter((r) => r.expected || ['present', 'late'].includes(r.status))
   const count = (s) => exp.filter((r) => r.status === s).length
   // Raqam bosilsa — Davomat shu filtr bilan ochiladi
   const tiles = [
@@ -76,7 +102,7 @@ export default function Dashboard() {
     { key: 'absent', f: 'absent', label: t('status.absent'), value: count('absent') },
     { key: 'excused', f: 'excused', label: t('status.excused'), value: count('excused'), hideZero: true },
   ].filter((x) => !x.hideZero || x.value > 0)
-  const faceFlags = d.today.filter((r) => r.face_status === 'mismatch' || r.face_status === 'no_face').length
+  const faceFlags = today_.filter((r) => r.face_status === 'mismatch' || r.face_status === 'no_face').length
   // Bugungi muammolar: kelmadi, hali kelmagan, kechikdi, erta ketdi, «Ketdim» bosilmagan
   const came = (r) => r.status === 'present' || r.status === 'late'
   const issueKind = (r) => r.status === 'absent' ? 'absent' : r.status === 'not_yet' ? 'not_yet'
@@ -96,12 +122,12 @@ export default function Dashboard() {
   const issues = (groupNotYet ? allIssues.filter((r) => r.kind !== 'not_yet') : allIssues).slice(0, 8)
   const moreIssues = allIssues.length - issues.length - (groupNotYet ? notYet.length : 0)
   // Sodda rejim: shu oy intizomi (kechikish daqiqalari, kelmagan kunlar, erta ketish)
-  const discipline = d.report
+  const discipline = report_
     .map((r) => ({ ...r, score: (r.absent_days || 0) * 600 + (r.late_minutes || 0) + (r.early_minutes || 0) }))
     .filter((r) => r.score > 0).sort((a, b) => b.score - a.score)
 
-  const trend = d.stats.map((r) => ({ label: fmtDate(r.day).slice(0, 5), on_time: r.on_time, late: r.late, absent: r.absent }))
-  const kpiRows = d.report.filter((r) => r.kpi != null).map((r) => ({ name: r.full_name, kpi: Number(r.kpi) }))
+  const trend = stats_.map((r) => ({ label: fmtDate(r.day).slice(0, 5), on_time: r.on_time, late: r.late, absent: r.absent }))
+  const kpiRows = report_.filter((r) => r.kpi != null).map((r) => ({ name: r.full_name, kpi: Number(r.kpi) }))
     .sort((a, b) => b.kpi - a.kpi)
 
   return (
