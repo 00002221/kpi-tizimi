@@ -698,4 +698,6 @@ export default {
   'br.came_at': "Kelgan joyi",
   'err.BRANCH_HAS_MEMBERS': "Bu filialda xodimlar bor. Avval ularni boshqa filialga o'tkazing.",
   'err.BAD_BRANCH': "Bunday filial topilmadi yoki arxivda.",
+  'tgb.hint': "Bot ichida ishlamayaptimi? Saytni telefon brauzerida oching — kirish avtomatik, u yerdan belgi qo'ying.",
+  'tgb.open': "Brauzerda ochish",
 }
