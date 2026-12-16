@@ -3,6 +3,7 @@ import { supabase } from '../../supabase.js'
 import { useAuth } from '../../auth/AuthProvider.jsx'
 import { useI18n } from '../../i18n/index.jsx'
 import { Alert, Button, Modal, Spinner, useToast } from '../../components/ui.jsx'
+import OpenInBrowser from '../../components/OpenInBrowser.jsx'
 import CameraCapture from '../../components/CameraCapture.jsx'
 import FaceEnroll from '../../components/FaceEnroll.jsx'
 import SlideConfirm from '../../components/SlideConfirm.jsx'
@@ -23,6 +24,9 @@ function longDate(dateStr, lang) {
 
 const fmtDist = (m) => (m >= 1000 ? `${fmtNum(m / 1000, 1)} km` : `${Math.round(m)} m`)
 
+// Qoida bo'yicha rad etishlar — brauzerda ham xuddi shunday bo'ladi
+const BUSINESS_ERRORS = ['ALREADY_CHECKED_IN', 'ALREADY_CHECKED_OUT', 'NOT_CHECKED_IN', 'WORKDAY_OVER', 'NOT_ACTIVE', 'NOT_MEMBER']
+
 export default function CheckIn({ embedded }) {
   const { t, lang } = useI18n()
   const { member, company } = useAuth()
@@ -36,7 +40,10 @@ export default function CheckIn({ embedded }) {
   const [phase, setPhase] = useState('idle') // idle | locating | camera | face | sending
   const [action, setAction] = useState(null) // 'in' | 'out'
   const [pos, setPos] = useState(null)
-  const [error, setError] = useState(null)
+  const [error, setErrorText] = useState(null)
+  const [errCode, setErrCode] = useState(null)
+  // Xato matni va kodi (kod — bot ichida «Brauzerda ochish»ni ko'rsatish uchun)
+  const setError = (txt, e) => { setErrorText(txt); setErrCode(txt ? (e?.message || 'OTHER') : null) }
   const [confirmEarly, setConfirmEarly] = useState(null)
 
   const load = useCallback(async () => {
@@ -96,7 +103,7 @@ export default function CheckIn({ embedded }) {
 
   const checkLocation = async () => {
     setError(null)
-    try { await locate() } catch (e) { setError(errorText(e, t)) }
+    try { await locate() } catch (e) { setError(errorText(e, t), e) }
   }
 
   const start = async (kind) => {
@@ -106,7 +113,7 @@ export default function CheckIn({ embedded }) {
     try {
       const p = await locate(() => setPhase('refining'))
       if (p.distance != null && p.distance > p.radius) {
-        setError(t('err.OUT_OF_RANGE', { n: Math.round(p.distance) }))
+        setError(t('err.OUT_OF_RANGE', { n: Math.round(p.distance) }), { message: 'OUT_OF_RANGE' })
         return setPhase('idle')
       }
       if (kind === 'in') {
@@ -119,7 +126,7 @@ export default function CheckIn({ embedded }) {
       }
       return send('out', p)
     } catch (e) {
-      setError(errorText(e, t))
+      setError(errorText(e, t), e)
       setPhase('idle')
     }
   }
@@ -151,7 +158,7 @@ export default function CheckIn({ embedded }) {
       }
       await load()
     } catch (e) {
-      setError(errorText(e, t))
+      setError(errorText(e, t), e)
     }
     setPhase('idle')
   }
@@ -218,6 +225,7 @@ export default function CheckIn({ embedded }) {
             {error}
           </Alert>
         )}
+        {error && !BUSINESS_ERRORS.includes(errCode) && <OpenInBrowser />}
         {!checkedIn && needsFace && !dayOver && <FaceEnroll onDone={load} />}
 
         <section className="timeline-card">

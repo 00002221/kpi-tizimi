@@ -684,4 +684,6 @@ export default {
   'br.came_at': "Checked in at",
   'err.BRANCH_HAS_MEMBERS': "This branch has employees. Move them to another branch first.",
   'err.BAD_BRANCH': "Branch not found or archived.",
+  'tgb.hint': "Not working in the bot? Open the site in your phone's browser — you'll be signed in automatically — and check in there.",
+  'tgb.open': "Open in browser",
 }

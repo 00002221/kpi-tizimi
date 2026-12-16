@@ -109,3 +109,32 @@ export function telegramPhoneLogin(supabase) {
     } catch { resolve('FAILED') }
   })
 }
+
+// Bot ichida «Keldim» ishlamasa — saytni oddiy brauzerda (Chrome/Safari) ochish.
+// Xodim parol yozmasligi uchun bir martalik kirish kaliti havolaga qo'shiladi (?tgh=...);
+// brauzer uni consumeHandoff() bilan ishlatadi va manzildan o'chiradi.
+export async function openInBrowser(supabase) {
+  const app = tg()
+  let url = window.location.origin + '/#/'
+  try {
+    const { data } = await supabase.functions.invoke('tg-auth', {
+      body: { action: 'login', initData: app.initData, company: tgCompany() },
+    })
+    if (data?.token_hash) url = window.location.origin + '/?tgh=' + encodeURIComponent(data.token_hash) + '#/'
+  } catch { /* kalitsiz ham ochiladi — xodim parol bilan kiradi */ }
+  if (app?.openLink) app.openLink(url, { try_instant_view: false })
+  else window.open(url, '_blank')
+}
+
+// Brauzerda: botdan kelgan bir martalik kirish kaliti (bo'lsa) — manzildan olib tashlanadi
+export function takeHandoff() {
+  try {
+    const q = new URLSearchParams(window.location.search)
+    const h = q.get('tgh')
+    if (!h) return null
+    q.delete('tgh')
+    const rest = q.toString()
+    window.history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash)
+    return inTelegram() ? null : h
+  } catch { return null }
+}

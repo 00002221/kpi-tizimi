@@ -1,3 +1,4 @@
+import OpenInBrowser from './OpenInBrowser.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n/index.jsx'
 import { Button, Modal } from './ui.jsx'
@@ -175,6 +176,7 @@ export default function CameraCapture({ open, onClose, onCapture, requireFace = 
         </p>
       )}
       {error && noFace && <p className="face-status is-bad" role="alert">{t('err.FACE_NOT_FOUND')}</p>}
+      {(error || slow) && <OpenInBrowser />}
     </Modal>
   )
 }

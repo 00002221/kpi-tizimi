@@ -898,3 +898,8 @@ a.tile:hover { transform: translateY(-1px); }
 .br-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .br-archived { opacity: .6; }
 .sub-h { margin: 8px 0 0; font-size: 15px; }
+
+/* Bot ichida «Brauzerda ochish» */
+.open-browser { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; margin: 0 0 12px; background: #fff; border: 1px solid var(--line, #e3e5ee); border-radius: 14px; }
+.open-browser p { margin: 0; font-size: 14px; color: var(--muted, #5b5f7a); }
+.camera-modal .open-browser, .modal .open-browser { margin-top: 12px; }

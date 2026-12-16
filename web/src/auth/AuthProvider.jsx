@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { supabase } from '../supabase.js'
-import { canTelegramLogin, telegramLogin, telegramLink, tgCompany } from '../lib/telegram.js'
+import { canTelegramLogin, takeHandoff, telegramLogin, telegramLink, tgCompany } from '../lib/telegram.js'
 
 const AuthCtx = createContext(null)
 
@@ -12,7 +12,12 @@ export function AuthProvider({ children }) {
   const [tgTrying, setTgTrying] = useState(() => canTelegramLogin())
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data }) => {
+    // Botdan «Brauzerda ochish» bilan kelgan bo'lsa — o'sha xodim sifatida kiriladi
+    const handoff = takeHandoff()
+    const ready = handoff
+      ? supabase.auth.verifyOtp({ token_hash: handoff, type: 'email' }).catch(() => null)
+      : Promise.resolve()
+    ready.then(() => supabase.auth.getSession()).then(async ({ data }) => {
       if (!data.session && canTelegramLogin()) await telegramLogin(supabase)
       setTgTrying(false)
       if (!data.session) {
