@@ -102,14 +102,16 @@ function SignedUpNotice({ email }) {
 
 export function RegisterCompany() {
   const { t, lang } = useI18n()
-  const [f, setF] = useState({ company: '', name: '', phone: '', email: '', password: '' })
+  const [f, setF] = useState({ company: '', name: '', phone: '', email: '', password: '', password2: '' })
   const [busy, setBusy] = useState(false)
+  const [pwChecked, setPwChecked] = useState(false) // «Yuborish» bosilgach — to'liq mosligini tekshirish
   const [error, setError] = useState(null)
   const [done, setDone] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
   const submit = async (e) => {
     e.preventDefault()
+    if (f.password !== f.password2) return setPwChecked(true)
     setBusy(true)
     setError(null)
     const { data, error } = await supabase.auth.signUp({
@@ -148,6 +150,9 @@ export function RegisterCompany() {
         <Field label={t('auth.password')} hint={t('auth.password_hint')}>
           <input type="password" autoComplete="new-password" minLength={6} required value={f.password} onChange={set('password')} />
         </Field>
+        <Field label={t('auth.password2')} error={f.password2 && f.password2 !== (pwChecked ? f.password : f.password.slice(0, f.password2.length)) ? t('pw.mismatch') : undefined}>
+          <input type="password" autoComplete="new-password" minLength={6} required value={f.password2} onChange={set('password2')} />
+        </Field>
         {error && <Alert kind="error">{error}</Alert>}
         <Button type="submit" loading={busy} size="lg">{t('auth.register_btn')}</Button>
       </form>
@@ -158,10 +163,11 @@ export function RegisterCompany() {
 export function JoinCompany() {
   const { t, lang } = useI18n()
   const [params] = useSearchParams()
-  const [f, setF] = useState({ code: (params.get('code') || '').toUpperCase(), name: '', phone: '', email: '', password: '' })
+  const [f, setF] = useState({ code: (params.get('code') || '').toUpperCase(), name: '', phone: '', email: '', password: '', password2: '' })
   const [companyName, setCompanyName] = useState(null)
   const [codeChecked, setCodeChecked] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [pwChecked, setPwChecked] = useState(false) // «Yuborish» bosilgach — to'liq mosligini tekshirish
   const [error, setError] = useState(null)
   const [done, setDone] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: k === 'code' ? e.target.value.toUpperCase() : e.target.value })
@@ -182,6 +188,7 @@ export function JoinCompany() {
   const submit = async (e) => {
     e.preventDefault()
     if (!companyName) return setError(t('err.INVALID_CODE'))
+    if (f.password !== f.password2) return setPwChecked(true)
     setBusy(true)
     setError(null)
     const { data, error } = await supabase.auth.signUp({
@@ -221,6 +228,9 @@ export function JoinCompany() {
         </Field>
         <Field label={t('auth.password')} hint={t('auth.password_hint')}>
           <input type="password" autoComplete="new-password" minLength={6} required value={f.password} onChange={set('password')} />
+        </Field>
+        <Field label={t('auth.password2')} error={f.password2 && f.password2 !== (pwChecked ? f.password : f.password.slice(0, f.password2.length)) ? t('pw.mismatch') : undefined}>
+          <input type="password" autoComplete="new-password" minLength={6} required value={f.password2} onChange={set('password2')} />
         </Field>
         {error && <Alert kind="error">{error}</Alert>}
         <Button type="submit" loading={busy} size="lg" disabled={!companyName}>{t('auth.join_btn')}</Button>

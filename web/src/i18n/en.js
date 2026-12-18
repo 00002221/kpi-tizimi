@@ -686,4 +686,5 @@ export default {
   'err.BAD_BRANCH': "Branch not found or archived.",
   'tgb.hint': "Not working in the bot? Open the site in your phone's browser — you'll be signed in automatically — and check in there.",
   'tgb.open': "Open in browser",
+  'auth.password2': "Repeat password",
 }
