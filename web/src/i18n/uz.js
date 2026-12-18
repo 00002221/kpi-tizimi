@@ -700,4 +700,5 @@ export default {
   'err.BAD_BRANCH': "Bunday filial topilmadi yoki arxivda.",
   'tgb.hint': "Bot ichida ishlamayaptimi? Saytni telefon brauzerida oching — kirish avtomatik, u yerdan belgi qo'ying.",
   'tgb.open': "Brauzerda ochish",
+  'auth.password2': "Parolni takrorlang",
 }
